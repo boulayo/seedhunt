@@ -4,7 +4,7 @@
 #   powershell -ExecutionPolicy Bypass -File build.ps1
 $ErrorActionPreference = "Stop"
 $inc  = @("-Isrc", "-Ilib/pzcore")
-$arch = @("-O3", "-mbmi2", "-madx", "-Wall", "-Wextra")
+$arch = @("-O3", "-std=gnu17", "-mbmi2", "-madx", "-Wall", "-Wextra")
 $ifma = @("-mavx512f", "-mavx512dq", "-mavx512vl", "-mavx512bw", "-mavx512ifma")
 # gcc for Windows does not promise a stack aligned for 256- and 512-bit vectors: have the assembler use unaligned moves
 $win  = @("-Wa,-muse-unaligned-vector-move")

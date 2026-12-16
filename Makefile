@@ -6,6 +6,8 @@
 CC      ?= gcc
 CFLAGS  ?= -O3 -g0
 WARN     = -Wall -Wextra
+# the dialect everything is tested in; gcc 15 would pick C23, for which glibc calls functions of its version 2.38
+STD      = -std=gnu17
 ARCH     = -mbmi2 -madx
 # src/ecmul8.c is the only file built for AVX-512 IFMA; it runs only on a CPU that has it
 IFMA     = -mavx512f -mavx512dq -mavx512vl -mavx512bw -mavx512ifma
@@ -29,21 +31,21 @@ endif
 all: $(EXE)
 
 $(EXE): $(SRC) src/ecmul8.c $(HDR)
-	$(CC) $(CFLAGS) $(WARN) $(ARCH) $(IFMA) $(INC) -c -o ecmul8.o src/ecmul8.c
-	$(CC) $(CFLAGS) $(WARN) $(ARCH) $(INC) -o $@ $(SRC) ecmul8.o $(LIBS)
+	$(CC) $(CFLAGS) $(STD) $(WARN) $(ARCH) $(IFMA) $(INC) -c -o ecmul8.o src/ecmul8.c
+	$(CC) $(CFLAGS) $(STD) $(WARN) $(ARCH) $(INC) -o $@ $(SRC) ecmul8.o $(LIBS)
 
 windows: seedhunt.exe
 ifneq ($(OS),Windows_NT)
 seedhunt.exe: $(SRC) src/ecmul8.c $(HDR)
-	$(MINGW) $(CFLAGS) $(WARN) $(ARCH) $(IFMA) $(INC) $(WINALIGN) -c -o ecmul8.obj src/ecmul8.c
-	$(MINGW) $(CFLAGS) $(WARN) $(ARCH) $(INC) $(WINALIGN) -o $@ $(SRC) ecmul8.obj -static -lpthread -lwinmm
+	$(MINGW) $(CFLAGS) $(STD) $(WARN) $(ARCH) $(IFMA) $(INC) $(WINALIGN) -c -o ecmul8.obj src/ecmul8.c
+	$(MINGW) $(CFLAGS) $(STD) $(WARN) $(ARCH) $(INC) $(WINALIGN) -o $@ $(SRC) ecmul8.obj -static -lpthread -lwinmm
 endif
 
 # -Wno-stringop-overflow: with the sanitizers gcc takes a row of a two-dimensional array for a region of size 0
 SAN      = -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer $(WARN) -Wno-stringop-overflow
 asan: $(SRC) src/ecmul8.c $(HDR)
-	$(CC) $(SAN) $(ARCH) $(IFMA) $(INC) -c -o ecmul8_asan.o src/ecmul8.c
-	$(CC) $(SAN) $(ARCH) $(INC) -o seedhunt_asan $(SRC) ecmul8_asan.o $(LIBS)
+	$(CC) $(SAN) $(STD) $(ARCH) $(IFMA) $(INC) -c -o ecmul8_asan.o src/ecmul8.c
+	$(CC) $(SAN) $(STD) $(ARCH) $(INC) -o seedhunt_asan $(SRC) ecmul8_asan.o $(LIBS)
 
 # The two kernel headers (src/kernel_cl.h, src/kernel_ptx.h) are kept in the repository and are NOT rebuilt by `make`:
 # a fresh checkout gives files arbitrary dates, and the PTX depends on the version of clang.  After changing a kernel:
