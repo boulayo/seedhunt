@@ -5,11 +5,12 @@
 #   linux     gcc: build, self-test, the suite with OpenCL on the processor (pocl) and with the stand-in for the CUDA
 #             driver, the planted phrases, the robustness tests and the guides; the suite and the robustness tests
 #             again under the address and undefined-behaviour sanitizers; then the cross-build of seedhunt.exe with
-#             MinGW-w64, kept as an artifact of the run
+#             MinGW-w64; both executables are kept as artifacts of the run
 #   windows   that seedhunt.exe on a real Windows machine: self-test and every test; then a build from the sources
 #             with the gcc of the runner (build.ps1) and its self-test
-#   release   only for a tag: a zip with seedhunt.exe, the guides, the campaigns and the examples, attached to a GitHub
-#             release whose notes are the section of CHANGELOG.md for that version
+#   release   only for a tag: a zip with seedhunt.exe and a tar.gz with the Linux seedhunt, each with the guides, the
+#             campaigns and the examples, attached to a GitHub release whose notes are the section of CHANGELOG.md for
+#             that version
 name: CI
 
 on:
@@ -39,6 +40,11 @@ jobs:
           make
           ./seedhunt version
           ./seedhunt selftest --gpu off
+      - name: The Linux executable asks for no glibc newer than 2.34 (Ubuntu 22.04, Debian 12, RHEL 9)
+        run: |
+          newest=$(objdump -T seedhunt | grep -o 'GLIBC_[0-9.]*' | sort -uV | tail -1)
+          echo "newest glibc symbol: $newest"
+          test "$(printf '%s\nGLIBC_2.34\n' "$newest" | sort -V | tail -1)" = GLIBC_2.34
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
@@ -69,6 +75,11 @@ jobs:
         with:
           name: seedhunt-windows-x86_64
           path: seedhunt.exe
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: seedhunt-linux-x86_64
+          path: seedhunt
           if-no-files-found: error
 
   windows:
@@ -120,6 +131,10 @@ jobs:
         with:
           name: seedhunt-windows-x86_64
           path: bin
+      - uses: actions/download-artifact@v4
+        with:
+          name: seedhunt-linux-x86_64
+          path: bin
       - name: The tag is the version of the program and has its section in the changelog
         run: |
           V="${GITHUB_REF_NAME#v}"
@@ -128,12 +143,18 @@ jobs:
           test -s notes.md || { echo "::error::CHANGELOG.md has no section for $V"; exit 1; }
       - name: Package
         run: |
-          D="seedhunt-${GITHUB_REF_NAME#v}-windows-x86_64"
-          mkdir "$D"
-          cp -r bin/seedhunt.exe README.md LICENSE NOTICE CHANGELOG.md docs campaigns examples "$D"/
-          zip -r "$D.zip" "$D"
-          sha256sum "$D.zip" > SHA256SUMS
+          V="${GITHUB_REF_NAME#v}"
+          for os in windows linux; do
+            D="seedhunt-$V-$os-x86_64"
+            mkdir "$D"
+            cp -r README.md LICENSE NOTICE CHANGELOG.md docs campaigns examples "$D"/
+          done
+          cp bin/seedhunt.exe "seedhunt-$V-windows-x86_64"/
+          install -m 755 bin/seedhunt "seedhunt-$V-linux-x86_64"/
+          zip -r "seedhunt-$V-windows-x86_64.zip" "seedhunt-$V-windows-x86_64"
+          tar -czf "seedhunt-$V-linux-x86_64.tar.gz" "seedhunt-$V-linux-x86_64"
+          sha256sum seedhunt-*.zip seedhunt-*.tar.gz > SHA256SUMS
       - name: GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" seedhunt-*.zip SHA256SUMS --title "seedhunt ${GITHUB_REF_NAME#v}" --notes-file notes.md
+        run: gh release create "$GITHUB_REF_NAME" seedhunt-*.zip seedhunt-*.tar.gz SHA256SUMS --title "seedhunt ${GITHUB_REF_NAME#v}" --notes-file notes.md

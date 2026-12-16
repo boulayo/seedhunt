@@ -22,6 +22,7 @@
 #else
 #include <unistd.h>
 #endif
+#include <cpuid.h>
 
 #define VERSION "1.0.0"
 
@@ -1629,6 +1630,41 @@ static char **utf8_args(int *argc)
 }
 #endif
 
+#ifdef _WIN32
+/* Started by a double click in File Explorer: the console is this program's alone, and it closes with it before anything
+ * can be read.  The program then says how it is used and waits for Enter before it ends.  From a terminal, or with its
+ * output taken by another program, it never waits. */
+static bool own_console(void)
+{
+    DWORD pids[2], mode;
+    return GetConsoleProcessList(pids, 2) == 1 && GetConsoleMode(GetStdHandle(STD_INPUT_HANDLE), &mode)
+           && GetConsoleMode(GetStdHandle(STD_OUTPUT_HANDLE), &mode);
+}
+
+static void wait_enter(void)
+{
+    fputs("\nPress Enter to close this window.", stdout);
+    fflush(stdout);
+    for (int c = getchar(); c != EOF && c != '\n'; c = getchar()) {}
+}
+
+static const char FROM_A_TERMINAL[] =
+    "\nseedhunt is used from a terminal, where its commands are typed.  To open one in this folder: in File Explorer,\n"
+    "click the address bar, type  cmd  and press Enter.  Then try\n"
+    "\n"
+    "    seedhunt run one-word-missing --journal none\n"
+    "\n"
+    "and read README.md for the rest.\n";
+#endif
+
+/* The whole program is built for BMI2 and ADX (the arithmetic of the curve uses mulx, adcx and adox): without them it
+ * would stop at the first such instruction with no word of why. */
+static bool cpu_ok(void)
+{
+    unsigned a, b, c, d;
+    return __get_cpuid_count(7, 0, &a, &b, &c, &d) && (b >> 8 & 1) && (b >> 19 & 1);        /* BMI2, ADX */
+}
+
 /* ---------- selftest, generators, version ---------- */
 static int cmd_selftest(int argc, char **argv)
 {
@@ -1684,8 +1720,18 @@ static const struct { const char *name; int (*run)(int argc, char **argv); } COM
 int main(int argc, char **argv)
 {
 #ifdef _WIN32
+    const bool alone = own_console();
+    if (alone) atexit(wait_enter);
+#endif
+    if (!cpu_ok()) {                                        /* first of all: the rest of the program may use them anywhere */
+        fputs("seedhunt needs a 64-bit x86 processor with the BMI2 and ADX instructions: Intel from the fifth generation of\n"
+              "Core (Broadwell, 2014), AMD from Ryzen (2017).  This processor does not have them.\n", stderr);
+        return 1;
+    }
+#ifdef _WIN32
     { char **a = utf8_args(&argc); if (a) argv = a; }
     SetConsoleOutputCP(CP_UTF8);                            /* passphrases are bytes, normally UTF-8: let the console show them as such */
+    if (alone && argc < 2) { fputs(USAGE, stdout); fputs(FROM_A_TERMINAL, stdout); return 0; }
 #endif
     bool help = argc < 2 || !strcmp(argv[1], "help");
     for (int i = 1; i < argc; i++) help = help || !strcmp(argv[i], "--help") || !strcmp(argv[i], "-h");

@@ -1,0 +1,46 @@
+name: Bug report
+description: seedhunt does something wrong, crashes, or says something that is not true
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Never paste a seed phrase, a private key, a passphrase, a journal of your own search or a model with your
+        own words.** To show the problem, use the example phrase of the recipes or words made up for it.
+        A security problem goes to the [private form](https://github.com/boulayo/seedhunt/security/advisories/new).
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: what `seedhunt version` prints on its first line
+      placeholder: seedhunt 1.0.0
+    validations:
+      required: true
+  - type: textarea
+    id: machine
+    attributes:
+      label: Machine
+      description: system, processor, graphics card, and what `seedhunt selftest` prints
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What you ran, and what happened
+      description: the command, its output, and what you expected instead
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: model
+    attributes:
+      label: A model that shows it (optional)
+      description: the smallest model you can make that still shows the problem, with made-up words
+      render: text
+  - type: checkboxes
+    id: private
+    attributes:
+      label: Privacy
+      options:
+        - label: This report holds no seed phrase, private key or passphrase of mine, and no journal or model with my own words.
+          required: true

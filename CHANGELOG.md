@@ -20,5 +20,7 @@ First public release.
   machine; BIP32 and addresses on eight lanes with AVX-512 IFMA.
 - A journal that survives a crash, a search that can be split among machines, and checks of every fast path against
   reference vectors before and during a search.
+- Ready-made executables for Windows and Linux. On a processor without BMI2 and ADX the program says so and stops;
+  started by a double click on Windows, it says how to open a terminal.
 - Twelve recipes and three campaigns: the "BLM 0.2 BTC" picture puzzle, "Securing Wealth in Poetry", and phrases of
   low entropy.

@@ -58,8 +58,9 @@ random generator. [The language](docs/LANGUAGE.md) describes all of it, with exa
 
 ## Quick start
 
-Take `seedhunt.exe` from the [releases](https://github.com/boulayo/seedhunt/releases) (Windows), or build it
-(`make` on Linux, `build.ps1` on Windows: see [Install](docs/USAGE.md#install)). Then, from the folder of the program:
+Take `seedhunt.exe` (Windows) or `seedhunt` (Linux) from the [releases](https://github.com/boulayo/seedhunt/releases),
+or build it (`make` on Linux, `build.ps1` on Windows: see [Install](docs/USAGE.md#install)). Then, in a terminal
+opened in the folder of the program (on Windows: type `cmd` in the address bar of File Explorer):
 
 ```bash
 seedhunt run one-word-missing --journal none
@@ -126,9 +127,9 @@ language, many addresses at once, a weak generator. Copy the nearest one and put
   testnet, public keys, extended public keys, M-of-N multisig. Any number at once, at no cost in speed.
 - **Passphrases:** lists, files, variants of a word, masks, combinations of files; in any alphabet, hashed as the
   wallet would.
-- **Machines:** 64-bit x86 on Windows and Linux. The processor hashes eight phrases at once with AVX-512, four with
-  AVX2; graphics cards work through OpenCL (NVIDIA, AMD, Intel) or CUDA. A search can be split among machines and
-  its journals merged.
+- **Machines:** 64-bit x86 with BMI2 and ADX (Intel since 2014, AMD since 2017) on Windows and Linux. The processor
+  hashes eight phrases at once with AVX-512, four with AVX2; graphics cards work through OpenCL (NVIDIA, AMD, Intel)
+  or CUDA. A search can be split among machines and its journals merged.
 - **Safeguards:** every fast path is checked against reference vectors before a search starts, a known phrase goes
   through the whole pipeline before every save, the journal survives a crash, and a hit is derived again by the
   reference route before it is written to `FOUND.txt`.
@@ -155,7 +156,7 @@ of the guides. [CONTRIBUTING.md](CONTRIBUTING.md) says how the code is laid out.
 seedhunt is meant for wallets that are yours, for public puzzles whose author invites everybody to search, and for
 research on weak phrases. Do not use it against wallets that are not yours. A phrase or a key it finds is written
 only to `FOUND.txt` on your machine: keep that file private. The author takes no responsibility for how the program
-is used.
+is used. A security problem is reported privately: see [SECURITY.md](SECURITY.md).
 
 ## Support the project
 

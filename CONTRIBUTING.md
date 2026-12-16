@@ -12,7 +12,8 @@ For anything larger than a small fix, open an issue first so we can agree on the
 * A guide says what the program does: `tests/test_docs.py` loads every model written in the guides and checks every
   option they name. A change to a command or to the language changes its guide in the same patch.
 * One topic per pull request, in the style of the surrounding code (C11, no library needed at build time).
-* Never put a found phrase, a private key or a journal of your own search in an issue or a pull request.
+* Never put a found phrase, a private key or a journal of your own search in an issue or a pull request; a security
+  problem goes to the private form described in [SECURITY.md](SECURITY.md).
 * Do not copy code you cannot license under the terms below.
 
 ## Layout

@@ -303,5 +303,19 @@ with tempfile.TemporaryDirectory() as TMP:
     check("the run after that reads its own measurement and measures nothing", rc3 == 0 and "measuring this machine" not in out3 and "tuning from" in out3
           and "other paths" not in out3 and sizes.read_text(encoding="utf-8") == two, (rc3, out3[:300]))
 
+    # ------------------------------------------------------------------------------------ 9. Windows: a double click
+    # started in a console of its own, as a double click in File Explorer starts it, the program waits for Enter before
+    # its window closes; with its output taken by another program (every other check here) it never waits
+    if os.name == "nt":
+        p = subprocess.Popen([EXE, "version"], creationflags=subprocess.CREATE_NEW_CONSOLE, cwd=TMP, env=ENV)
+        time.sleep(5)
+        waiting = p.poll() is None
+        p.kill()
+        p.wait()
+        t0 = time.time()
+        rc, out = run("version")
+        check("Windows: in a console of its own the program waits before the window closes; with its output taken it does not",
+              waiting and rc == 0 and time.time() - t0 < 60, (waiting, rc, out[-200:]))
+
 print("\n%s" % ("ALL TESTS PASSED" if not fails else f"{fails} TEST(S) FAILED"))
 sys.exit(1 if fails else 0)

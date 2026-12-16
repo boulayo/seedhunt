@@ -14,12 +14,16 @@
 
 ## Install
 
-seedhunt is one program without installation, for 64-bit x86 processors on Windows and Linux.
+seedhunt is one program without installation, for 64-bit x86 processors with the BMI2 and ADX instructions (Intel
+from the fifth generation of Core, 2014; AMD from Ryzen, 2017), on Windows and Linux. On an older processor it says so
+and stops.
 
 - **Windows:** take `seedhunt.exe` from the [releases](https://github.com/boulayo/seedhunt/releases), or build it:
   with a MinGW-w64 gcc on the PATH ([w64devkit](https://github.com/skeeto/w64devkit), MSYS2),
-  `powershell -ExecutionPolicy Bypass -File build.ps1`.
-- **Linux:** `make` (gcc, no library needed). `make windows` cross-builds `seedhunt.exe` with MinGW-w64.
+  `powershell -ExecutionPolicy Bypass -File build.ps1`. It runs in a terminal (cmd or PowerShell); a double click
+  only shows how to open one.
+- **Linux:** take `seedhunt` from the releases (it needs glibc 2.34 or later: Ubuntu 22.04, Debian 12, RHEL 9 and
+  later), or build it with `make` (gcc, no library needed). `make windows` cross-builds `seedhunt.exe` with MinGW-w64.
 
 Nothing else is needed to search on the processor: it hashes eight phrases at once with AVX-512, four with AVX2, one
 otherwise (see [Speed](#speed)). A graphics card is used through OpenCL, which comes with the drivers of NVIDIA, AMD
