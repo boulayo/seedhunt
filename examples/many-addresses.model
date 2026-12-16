@@ -1,0 +1,12 @@
+# The wallet is one of several, or its coin is not known: every address that may belong to the phrase goes into a
+# file, and they are all compared at once (a table look-up: a hundred thousand targets cost what one costs).
+#
+# With no `plan`, each kind of address among the targets brings its usual path, five addresses each: m/44'/0'/...
+# for 1..., m/49' for 3..., m/84' for bc1q..., m/44'/60' for Ethereum, m/44'/2' for Litecoin.  Here the tenth word is
+# missing, and the phrase turns out to hold the third Ethereum address and the third Litecoin address of the file.
+
+target-file "addresses.txt"
+
+rule mine
+  phrase 1 army van defense carry jealous true garbage claim echo ? make crunch
+end

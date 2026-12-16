@@ -1,0 +1,26 @@
+# What is known is a belief about each place: "the first word is almost surely army; the seventh is garbage or
+# garage, perhaps another word in gar-; the last is crunch, I think; of the fifth I only know that it is not short".
+#
+# A place has tiers of words that share a belief; what is left to 1 goes to `rest`, every other word.  A place with no
+# line is any word.  The phrases are tried from the most probable down, each once.  With a `rest` in every place the
+# table reaches every phrase there is: `top` says how many of its lines to make (the most probable first), and `plan`
+# says how much of the belief they hold.
+
+target 1HQ3rb7nyLPrjnuW85MUknPekwkn7poAUm
+
+rule by-place
+  table top 2000
+    place 1 army 0.95
+    place 2 van 0.9
+    place 3 defense 0.9
+    place 4 carry 0.9
+    place 5 jealous 0.5 / ??????* 0.4
+    place 6 true 0.9
+    place 7 garbage garage 0.7 / gar* 0.2
+    place 8 claim 0.9
+    place 9 echo 0.9
+    place 10 media 0.9
+    place 11 make 0.9
+    place 12 crunch 0.6 / c* 0.3
+  end
+end

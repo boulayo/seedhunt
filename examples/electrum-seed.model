@@ -1,0 +1,23 @@
+# A seed made by Electrum (the "segwit" kind, addresses bc1q...), with two words that cannot be read.
+#
+# An Electrum seed is not a BIP39 phrase: it has its own check (a version number) and its own paths.  So the model
+# says how a phrase becomes an address: a `plan` with the paths, and a `schemes` block that names the kind of seed.
+#
+#   electrum2          "standard" seed, addresses 1...   at m/0/i  (change m/1/i)
+#   electrum2-segwit   "segwit" seed, addresses bc1q...  at m/0'/0/i
+#   electrum1          the seeds of Electrum 1.x: `wordlist electrum1`, paths 0/i and 1/i
+#
+# Two open words are 4.2 million candidates; one in 4096 passes the version check, so about a thousand are derived.
+
+target bc1qsyj4zx048g3apa2gpacjg87v0t69eg3493ufxe
+
+plan electrum m/0'/0/0-9
+
+schemes made-by-electrum
+  electrum2-segwit electrum 1
+end
+
+rule mine
+  phrase 1 dad gold ? fox very enough dune traffic flock obtain ? flock
+  schemes made-by-electrum
+end

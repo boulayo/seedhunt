@@ -1,0 +1,45 @@
+seedhunt
+Copyright (C) 2026 Leonardo Boulay
+
+seedhunt is free software, licensed under the GNU Affero General Public License, version 3 or later (see LICENSE), and
+also offered under a paid commercial license (see the README).
+
+Additional terms under section 7 of the GNU AGPL version 3
+----------------------------------------------------------
+
+As the copyright holder, and as section 7 of the license allows, I add these terms to the AGPL for every work based on
+seedhunt that you convey, in source or in binary form, modified or not:
+
+1. Preservation of notices (section 7(b)). You must keep the copyright notice "Copyright (C) 2026 Leonardo Boulay", the
+   reference to the license and this NOTICE file in the source files, in the README or the documentation that goes with
+   the work, and in the output of the program itself: the command `version` (or the equivalent that your work offers)
+   must still print the copyright notice, the license and the warranty disclaimer that `seedhunt version` prints. You
+   may add your own copyright notice for your modifications next to mine.
+
+2. No misrepresentation of the origin (section 7(c)). A modified version must be marked in reasonable ways as different
+   from the original, as section 5(a) already asks for the source (a prominent notice of the change and its date), and
+   in the output of `version` too, and it must not be presented as the original seedhunt or as made or endorsed by me.
+   You may state truthfully that it is based on seedhunt by Leonardo Boulay.
+
+Nothing here limits the other rights that the AGPL gives you: to use, study, modify and share the program, and to
+receive and give the corresponding source code. If these terms and the AGPL conflict, the AGPL's own text prevails for
+what it covers, and section 7 allows you to remove any further restriction that is not one of those listed in it.
+
+The commercial license is a separate agreement with me and replaces the terms above only for the parties to it.
+
+Material from other sources
+---------------------------
+
+lib/pzcore        the elliptic-curve and hash core of pzsolve (https://github.com/boulayo/bitcoin-puzzle-solver), by the
+                  same author and under the same license; lib/pzcore/README.md says how it differs from the original.
+src/wordlist.h, src/wordlists_more.h
+                  the word lists of BIP 39 (https://github.com/bitcoin/bips, bip-0039) and the word list of Electrum 1.x
+                  (https://github.com/spesmilo/electrum, MIT license), copied through the Python package bip_utils (MIT
+                  license) by tools/make_wordlists.py.
+src/unicode_data.h
+                  tables of the Unicode Character Database, version 15.1.0 (https://www.unicode.org, Unicode License
+                  v3), taken from Python's unicodedata module by tools/make_unicode.py; the ranges of the CJK
+                  characters between which Electrum removes blanks are those of Electrum's mnemonic.py (MIT license).
+src/selftest_vectors.h, tests/bip39_vectors.json
+                  the test vectors of BIP 39 as published with its reference implementation
+                  (https://github.com/trezor/python-mnemonic, MIT license).

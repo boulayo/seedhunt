@@ -1,0 +1,13 @@
+# The order is known, but some words are in doubt: one is among a few look-alikes, one was copied with a typing
+# mistake, one is only known to begin with "ec", and of one nothing is known.
+#
+#   @list    one of a list             ~word   a word one typing mistake away (a letter changed, missing or added)
+#   ec*      the words of that form    ?       any word
+
+target 3FEQ7b7rMMRK3VmP778dUJCeQjBcQ4arXZ
+
+list seventh garbage garage garden garlic garment
+
+rule mine
+  phrase 1 army van defense carry ? true @seventh claim ec* media make ~crunh
+end

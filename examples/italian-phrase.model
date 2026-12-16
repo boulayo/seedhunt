@@ -1,0 +1,26 @@
+# A BIP39 phrase in Italian with one word missing, at an unknown place.
+#
+# `wordlist` names the list of the whole model, before any word: english (the default), spanish, french, italian,
+# czech, portuguese, korean, chinese_simplified, chinese_traditional.  Words are written with or without their
+# accents composed (NFC or NFKD); they are hashed as BIP39 asks.
+#
+# The eleven words that are known keep their order; the twelfth may stand anywhere: one line for each place.
+
+wordlist italian
+
+target bc1qtew07hxslz2kxy4t2a25qhhpytnkgpqdxvmxws
+
+rule mine
+  phrase 1 ? merlo garzone responso fiume vicinanza scossone idolo solo sbarra corolla gemello
+  phrase 1 merlo ? garzone responso fiume vicinanza scossone idolo solo sbarra corolla gemello
+  phrase 1 merlo garzone ? responso fiume vicinanza scossone idolo solo sbarra corolla gemello
+  phrase 1 merlo garzone responso ? fiume vicinanza scossone idolo solo sbarra corolla gemello
+  phrase 1 merlo garzone responso fiume ? vicinanza scossone idolo solo sbarra corolla gemello
+  phrase 1 merlo garzone responso fiume vicinanza ? scossone idolo solo sbarra corolla gemello
+  phrase 1 merlo garzone responso fiume vicinanza scossone ? idolo solo sbarra corolla gemello
+  phrase 1 merlo garzone responso fiume vicinanza scossone idolo ? solo sbarra corolla gemello
+  phrase 1 merlo garzone responso fiume vicinanza scossone idolo solo ? sbarra corolla gemello
+  phrase 1 merlo garzone responso fiume vicinanza scossone idolo solo sbarra ? corolla gemello
+  phrase 1 merlo garzone responso fiume vicinanza scossone idolo solo sbarra corolla ? gemello
+  phrase 1 merlo garzone responso fiume vicinanza scossone idolo solo sbarra corolla gemello ?
+end

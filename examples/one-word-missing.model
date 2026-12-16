@@ -1,0 +1,12 @@
+# Eleven words are known, in order; the seventh cannot be read.
+#
+#   seedhunt run one-word-missing --journal none
+#
+# What the model leaves out has a default: a BIP39 phrase, no passphrase, and the first five addresses of the usual
+# path of the kind of address given (bc1q...: m/84'/0'/0'/0/0-4).  2048 candidates, one in sixteen with a valid checksum.
+
+target bc1qg0azlj4w2lrq8jssrrz6eprt2fe7f7edm4vpd5
+
+rule mine
+  phrase 1 army van defense carry jealous true ? claim echo media make crunch
+end

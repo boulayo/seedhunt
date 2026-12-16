@@ -1,0 +1,54 @@
+# word	x	y	kind	where (centres in pixels of the 1600x1200 picture; approximate inside the hand-written blocks)
+find	716	104	written	watermark
+order	713	95	written	yellow cursive
+seed	701	260	written	watermark
+phrase	693	351	written	watermark
+this	669	400	written	watermark (also 103,1053 faint line; 1384,872 graffiti from the source; tablet SHT 264,788)
+picture	782	412	written	watermark
+black	1128	241	written	slogans
+matter	1185	270	written	slogans
+peace	1212	158	written	slogans
+end	1241	344	written	slogans
+police	1241	258	written	slogans
+one	1300	282	written	slogans
+more	1300	197	written	slogans
+can	1010	392	written	Floyd's chest
+welcome	646	435	written	title
+brave	738	528	written	title
+world	891	646	written	title
+only	113	1056	written	plinth
+real	157	1056	written	plinth
+future	87	905	written	faint vertical line
+first	103	950	written	faint vertical line (also bottom strip 942,1157)
+tower	415	852	written	minute hand label
+moon	370	890	written	second hand label
+food	1199	667	written	Space Needle shaft
+subject	1423	902	written	13th Amendment, underlined
+section	1385	817	written	13th Amendment
+neither	1345	830	written	13th Amendment
+crime	1362	860	written	13th Amendment
+party	1335	869	written	13th Amendment
+have	1400	869	written	13th Amendment
+exist	1450	879	written	13th Amendment
+any	1350	898	written	13th Amendment
+place	1385	898	written	13th Amendment
+they	110	1157	written	bottom strip
+need	352	1157	written	bottom strip (needs)
+proof	393	1157	written	bottom strip (proot)
+that	430	1157	written	bottom strip
+time	515	1157	written	bottom strip
+major	718	1157	written	bottom strip (majority, light)
+agree	826	1157	written	bottom strip (agreed)
+receive	985	1157	written	bottom strip (received, light)
+eye	654	849	object	seal
+pyramid	648	965	object	seal
+camera	1355	86	object	two cameras (second at 1483,138)
+mask	330	130	object	four masked faces (centroid)
+liberty	211	797	object	statue
+flag	265	476	object	flag
+clock	479	942	object	dial
+hand	113	286	object	hand with the vial
+virus	162	256	object	vial CVD19
+gold	250	340	object	chart
+gun	837	722	object	rifle outline
+vote	1055	1071	object	.VS. between the candidates

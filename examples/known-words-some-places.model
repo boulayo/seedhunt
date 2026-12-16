@@ -1,0 +1,20 @@
+# The twelve words are known, and so is something about their places: the phrase begins with "army van", "crunch" is
+# probably the last word, and "echo" comes somewhere before "media".
+#
+# A `pin` is a switch with a belief: with that probability the word sits there, otherwise it is free.  The orders in
+# which more switches hold are fewer and more probable, so they are tried first; with beliefs below 1 the search goes
+# on to the others, down to every order of the words.
+
+target 1HQ3rb7nyLPrjnuW85MUknPekwkn7poAUm
+
+orders clues
+  free 0.7
+    pin 0.9 army@1 van@2
+    pin 0.6 crunch@12
+  chain 0.3 army>van>echo>media
+end
+
+rule mine
+  pick all from army carry claim crunch defense echo garbage jealous make media true van
+  orders clues
+end

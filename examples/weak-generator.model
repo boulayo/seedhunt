@@ -1,0 +1,14 @@
+# The phrase was made by a program that drew its "random" bytes from a generator seeded with a small number: a
+# timestamp, a counter, a process id.  Every seed of the generator gives one phrase; a range of seeds is one unit.
+#
+#   seedhunt generators      lists the generators: MT19937 as libbitcoin's `bx seed` used it (the Milk Sad flaw),
+#                            Python's random, java.util.Random, Microsoft's rand(), hashes of a number
+#
+# Here: a Python script that called random.seed(n) with n below a million, then random.randbytes(16).
+# campaigns/low-entropy holds the usual families of such phrases, ready to run against any address.
+
+target 1GRZ5osUWMcJoXi1RwARXAsD32kXcZqon1
+
+rule python-script
+  generator 1 python-randbytes 0-999999
+end

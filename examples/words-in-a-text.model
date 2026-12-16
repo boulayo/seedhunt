@@ -1,0 +1,20 @@
+# The words of the phrase are hidden in a text: they stand there in the order of the phrase, among other words.
+#
+# `subsequence` takes every choice of twelve places among the words of the text that are words of the list.  story.txt
+# has 22 of them: 646,646 choices.  A rule on the places, written before the text, keeps fewer:
+#
+#   gap 20        two words that follow each other in the phrase are at most twenty words apart
+#   step 10       the i-th word of the phrase lies in the i-th run of ten words
+#   sentences 0   one word from each sentence, sentences in a row
+#   any 1         one word of the phrase is not in the text at all
+#   backwards     the text is read from its last word to its first
+#
+# tools/outline.py makes the outline of a text (its words of the list and the gaps between them): a model can carry
+# that instead of the text itself.
+
+target 1HQ3rb7nyLPrjnuW85MUknPekwkn7poAUm
+
+rule hidden-in-the-story
+  subsequence 3 gap 20 "story.txt"
+  subsequence 1 "story.txt"
+end

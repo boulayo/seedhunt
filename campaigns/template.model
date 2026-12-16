@@ -1,0 +1,91 @@
+# template.model - a starting point for a new puzzle.  Copy it under another name, keep what applies, delete the rest.
+#
+#   seedhunt plan mypuzzle                       what the model costs and what a day covers
+#   seedhunt run mypuzzle                        search; Ctrl+C stops, the same command goes on from the journal
+#   seedhunt where mypuzzle "twelve words ..."   is this phrase in the model, and when would it be reached?
+#
+# A model answers three questions: WHAT is looked for (targets), HOW a phrase becomes an address (plan, schemes,
+# passes), and WHICH phrases are worth trying, with how much belief (the tree of groups and rules).  Only the first
+# and the last are needed: what is left out has a default.
+
+# ---------------------------------------------------------------------------------------------------------------------
+# 1. WHAT.  One address or thousands, all compared at once at no extra cost.  For many: target-file "addresses.txt"
+target 1BoatSLRHtKNngkdXEeobR76b53LETtpyT
+
+# ---------------------------------------------------------------------------------------------------------------------
+# 2. HOW (optional).  Left out: a BIP39 phrase, no passphrase, the usual paths of the kinds of address above (five
+#    addresses each), any order of the words.  Write a block only to say something else.
+#
+# plan main  m/44'/0'/0'/0/0-9               # paths, ranges allowed; several plans may be named
+# plan old   m/0'/0/0-4 m/0/0-4
+#
+# passes maybe                               # what the passphrase may be, with shares
+#   none 0.7
+#   "hunter2" 0.1
+#   file "passphrases.txt" 0.1               # one a line
+#   mask "?u?l?l?l?d?d" 0.05                 # every passphrase of that shape, in one unit
+#   unknown 0.05                             # counted, not searched
+# end
+#
+# schemes how                                # which kind of phrase, on which plan
+#   bip39 main 0.8
+#   bip39 old 0.1
+#   electrum2 old 0.05                       # also: raw (wrong checksum), brain, electrum2-segwit, electrum1
+#   other 0.05
+# end
+#
+# use passes maybe                           # from here on, for the rules that do not say otherwise
+# use schemes how
+
+# ---------------------------------------------------------------------------------------------------------------------
+# 3. WHICH.  One rule for each way the phrase may have been made or hidden.  The number after a name is its share
+#    among its siblings (1 when left out); `void` is the share of what cannot be searched, so that the total is honest.
+#    Lists of words are written once and used with @name.  A word may be given by its form:
+#       s*  *ing  ?????  b?t*      the words that fit          ~crunh      one typing mistake away from it
+#       *                          every word                  -@list -s*  all but those
+
+list seen      jealous true garbage claim echo media make crunch
+# list sure    army van defense carry
+# list initials  b* i* t* c* o* n*           # for a phrase whose first letters are known: phrase 1 b* i* t* c* o* i* n* ...
+
+rule order-known-holes 0.5                   # the order is known, some words are not
+  phrase 1 army van ? carry jealous true @seen claim echo media make ~crunh
+end                                          # ? or * any word; @seen one of a list; ~crunh a word typed wrong
+
+# rule some-words-known-any-order            # words known, order not: `seedhunt plan` says what it costs BEFORE it runs
+#   pick all from @sure                      # all of these are in the phrase
+#   pick 6-8 odds 3 from @seen               # six to eight of these (odds: how likely each is, against a word of the list)
+#   pick 0-2 odds 0.05 from any              # and, with little belief, up to two words nobody thought of
+# end                                        # twelve words in any order are 479 million orders: give `orders` (below)
+#
+# rule hidden-in-a-text                      # the words stand in a text, in the order of the phrase, among other words
+#   subsequence 1 "story.txt"                # every choice of twelve of its words of the list
+#   subsequence 1 step 10 "story.txt"        # ... one in each run of ten words, from any starting word
+#   subsequence 1 any 1 gap 20 "story.txt"   # ... close together, and one word of the phrase is not in the text at all
+#   subsequence 1 backwards "story.txt"      # ... read from its last word to its first
+# end
+#
+# rule a-belief-for-every-place              # "the first is probably army, the last make or media, the rest anything"
+#   table
+#     place 1 army 0.7 / van defense 0.2     # what is left to 1 goes to every other word (`rest`)
+#     place 12 make media 0.8
+#   end                                      # tried from the most probable phrase down; a word may stand twice
+# end
+#
+# rule in-layers                             # groups whose order is known, any order inside a group
+#   layers 1 must @sure army van defense carry / jealous true garbage / claim echo media make crunch
+# end
+#
+# orders clues                               # for rules with pick lines: what is known about the places
+#   free 0.6                                 # any order ...
+#     pin 0.8 army@1                         # ... where, with this belief, army is the first word
+#     pin 0.5 make@12
+#   chain 0.2 army>van>defense               # these three in this order, anywhere
+#   seq 0.2 @seen rev                        # the order of a list, forwards or backwards
+# end
+#
+# rule a-weak-generator                      # the phrase a broken random generator makes of a small number
+#   generator 1 mt19937-high 0-4294967295
+# end
+
+void something-else 0.5

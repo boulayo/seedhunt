@@ -1,0 +1,19 @@
+# The phrase is known, the passphrase ("25th word") is not: it is one of the lines of a file, or one of them with a
+# capital letter or a number after it.
+#
+# A passphrase is tried with its capitals and blanks exactly as written.  `unknown` is the share of the passphrases
+# nobody can list: it is counted, so that the percentages of `plan` are honest, and not searched.
+
+target bc1qa3ra9pd0fesre53zkaz4ytpst76q860m3zm85q
+
+passes guesses
+  none 0.05
+  file "passphrases.txt" 0.60
+  variants "moon" 0.15 case append 0-99
+  unknown 0.20
+end
+
+rule mine
+  phrase 1 army van defense carry jealous true garbage claim echo media make crunch
+  passes guesses
+end

@@ -1,0 +1,14 @@
+# build products
+/seedhunt
+/seedhunt.exe
+/seedhunt_asan
+*.o
+*.obj
+__pycache__/
+*.pyc
+
+# the state of a search: never in a repository (a journal is hours of work, FOUND.txt holds a private key)
+journals/
+*.journal
+*.tune
+FOUND*.txt

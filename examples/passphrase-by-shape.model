@@ -1,0 +1,21 @@
+# The phrase is known; of the passphrase only the shape is remembered: "moon" or "Moon" and two digits - or, with less
+# belief, some other word of four letters with a capital, and two digits.
+#
+#   mask      ?u A-Z   ?l a-z   ?d 0-9   ?s signs   ?a all of them   [abc] a set; anything else stands for itself
+#   combine   every line of a file, a separator, every line of another file:  combine 0.1 "a.txt" "b.txt" sep "-"
+#
+# A mask is one unit of work, however many passphrases it holds: 200 for the first, 45.7 million for the second.  The
+# plan tries the first one first: it holds more belief per second of work.
+
+target bc1q56q2fc3q9nc4t7m3farq0qk40nqj8jh8y2nltz
+
+passes shapes
+  mask "[Mm]oon?d?d" 0.5
+  mask "?u?l?l?l?d?d" 0.3
+  unknown 0.2
+end
+
+rule mine
+  phrase 1 army van defense carry jealous true garbage claim echo media make crunch
+  passes shapes
+end

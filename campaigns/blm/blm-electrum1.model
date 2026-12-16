@@ -1,0 +1,114 @@
+# blm-electrum1.model - the "BLM 0.2 BTC" picture puzzle read as a seed of Electrum 1.x (see README.md in this folder).
+#
+# The companion of blm.model, in a file of its own because a model has one word list.  Same journal: its units have
+# their own names.  Run it for a bounded time (`seedhunt plan blm/blm-electrum1` says what a day and a week cover),
+# then go back to blm; `--horizon` sets how much of it is planned.
+#
+# The reading.  A seed of Electrum 1.x is twelve words of a list of 1626, with no checksum and no passphrase: ANY
+# twelve words of that list are a wallet, which is what someone who composes a phrase by hand would want, and what a
+# wallet kept since before 2015 has.  Its addresses are legacy ones (1...), like the three of the puzzle.  BREATHE, STOP,
+# NEW and PAY, written large in the picture, are in that list and not in BIP39.
+# Against it, and the reason for the small share: `food`, `this` and `one`, the words the picture marks most, are not
+# in the list (the label "Food" on the tower and the fourfold THIS would then be decoys), and no wallet of 2020 makes
+# such a seed.  [estimate] 1% of everything, of which a tenth is the narrow pool below.
+#
+# The cost.  One candidate is 100,000 rounds of SHA-256: about ten milliseconds on one thread, a thousand candidates a
+# second on sixteen threads, against 173,000 BIP39 seeds a second with the card.  With no checksum every order is a
+# candidate: a set of twelve words in any order is 479,001,600 candidates (five days).  So only the orders that are
+# pinned down are worth the time: the dial (tower third, moon first or last), and the author's own sentences as runs of
+# consecutive words (PAY FOR THE FUTURE ... THE FIRST; ONLY real; BRAVE NEW WORLD; BLACK ... MATTER).
+
+wordlist electrum1
+horizon 7d
+
+target 1KfZGvwZxsvSmemoCmEV75uqcNzYBHjkHZ
+target 1Arzbmrwz1hkTwDtHqZoh4SkdA2MtJbego
+target 1PrHYe3sL6hLmScuAKhCmn7vQ88kceyHoM
+
+# the first twenty receiving addresses and the first five of the change chain: an address costs a five-hundredth of the
+# stretching, and a wallet in use since long ago may have gone that far
+plan old m/0/0-19 m/1/0-4
+
+# the same judgements on the dial as blm.model (see there); with no passphrase, moon is one of the words
+let sums      0.45
+let first_if  0.28
+let x_is_ten  0.14
+let not_sums  1 - $sums
+let w_first   $sums * $first_if
+let w_else    $sums - $w_first
+
+list e1_faint pay future first              # PAY FOR THE FUTURE. THIS IS THE FIRST PREDICTION.  (`this` is not in the list)
+list e1_plinth only real                    # ONLY real BITCOIN
+list e1_title brave new world               # WELCOME TO THE BRAVE NEW WORLD
+list e1_blm black matter                    # BLACK LIVES MATTER
+list e1_written welcome find picture peace end more time flag number two hope know good question
+list e1_micro problem common double spend chain bank money fate history key
+
+passes none
+  none 1
+end
+
+schemes old
+  electrum1 old 1
+end
+
+orders e1
+  free 0.78
+    case $not_sums                           # the sums on the dial are not positions
+      pin 0.05 tower@3
+      pin 0.05 eye@9
+      pin 0.03 moon@1
+      pin 0.03 moon@12
+      pin 0.35 subject@1                     # "1" and "subject" are the two underlined things
+      pin $x_is_ten black@10                 # the X of the long rune line
+      pin 0.06 mask@4                        # four masks
+      pin 0.04 order@3
+      pin 0.04 real@5
+      pin 0.05 breathe@5                     # 05.25.20 on the chest, over BREATHE
+    case $w_first                            # they are, and moon (13 = 12 + 1) is the first word
+      pin 0.90 tower@3
+      pin 0.45 eye@9
+      pin 0.95 moon@1
+      pin $x_is_ten black@10
+      pin 0.06 mask@4
+      pin 0.04 real@5
+      pin 0.05 breathe@5
+    case $w_else                             # they are, and moon is elsewhere: the last word, or wherever
+      pin 0.90 tower@3
+      pin 0.45 eye@9
+      pin 0.30 moon@12
+      pin 0.35 subject@1
+      pin $x_is_ten black@10
+      pin 0.06 mask@4
+      pin 0.04 real@5
+      pin 0.05 breathe@5
+  # the author's sentences hold words that are consecutive in the phrase: a sentence is one item of the order
+  together 0.14 @e1_faint @e1_plinth @e1_title @e1_blm
+  skip 0.08                                  # reading directions, mirror: not searched at this cost
+end
+
+use orders e1
+use passes none
+use schemes old
+
+group electrum1 0.01
+  rule e1-text 0.10
+    pick all from moon tower
+    pick 0-1 odds 20 from subject
+    pick 0-1 odds 20 from real
+    pick 0-1 odds 5 from black
+    pick 0-4 odds 4 from breathe stop new pay    # written large, and not BIP39 words: under this reading that is why
+    pick 0-2 odds 2.5 from future first
+    pick 0-1 odds 1.5 from only
+    pick 0-1 odds 3 from order
+    pick 0-1 odds 3 from eye
+    pick 0-1 odds 2 from mask
+    pick 0-2 odds 2 from brave world
+    pick 0-1 odds 1.5 from matter
+    pick 0-4 odds 1 from @e1_written
+    pick 0-2 odds 0.6 from @e1_micro
+  end
+  void other-words-of-the-old-list 0.90
+end
+
+void not-an-electrum1-seed 0.99

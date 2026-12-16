@@ -1,0 +1,139 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-FileCopyrightText: 2026 Leonardo Boulay
+# Builds seedhunt and runs its self-test and its test suite on Linux and on Windows; a tag vX.Y.Z also makes a release.
+#
+#   linux     gcc: build, self-test, the suite with OpenCL on the processor (pocl) and with the stand-in for the CUDA
+#             driver, the planted phrases, the robustness tests and the guides; the suite and the robustness tests
+#             again under the address and undefined-behaviour sanitizers; then the cross-build of seedhunt.exe with
+#             MinGW-w64, kept as an artifact of the run
+#   windows   that seedhunt.exe on a real Windows machine: self-test and every test; then a build from the sources
+#             with the gcc of the runner (build.ps1) and its self-test
+#   release   only for a tag: a zip with seedhunt.exe, the guides, the campaigns and the examples, attached to a GitHub
+#             release whose notes are the section of CHANGELOG.md for that version
+name: CI
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - name: OpenCL on the processor for the device tests, MinGW-w64 for the Windows build
+        run: sudo apt-get update && sudo apt-get install -y pocl-opencl-icd ocl-icd-libopencl1 gcc-mingw-w64-x86-64
+      - name: Build and self-test
+        run: |
+          make
+          ./seedhunt version
+          ./seedhunt selftest --gpu off
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Python packages of the reference implementations
+        run: pip install -r tests/requirements.txt
+      - name: Test suite, with OpenCL on the processor and the stand-in for the CUDA driver
+        run: python tests/test_seedhunt.py ./seedhunt --opencl --cuda-mock
+      - name: Phrases planted in every recipe and campaign are found
+        run: python tests/test_examples.py ./seedhunt
+      - name: Robustness - wrong input, every alphabet, damaged journals
+        run: python tests/test_robustness.py ./seedhunt
+      - name: The guides - their models load, their options and links exist
+        run: python tests/test_docs.py ./seedhunt
+      - name: The suite and the robustness tests under the address and undefined-behaviour sanitizers
+        env:
+          ASAN_OPTIONS: detect_leaks=0
+          UBSAN_OPTIONS: print_stacktrace=1:halt_on_error=1
+        run: |
+          make asan
+          # the sanitizer runtime can fail to start, without a word, under the wide address randomisation of recent kernels
+          sudo sysctl -w vm.mmap_rnd_bits=28
+          ./seedhunt_asan selftest --gpu off
+          python tests/test_seedhunt.py ./seedhunt_asan --opencl --cuda-mock
+          python tests/test_robustness.py ./seedhunt_asan
+      - name: Cross-build of seedhunt.exe
+        run: make windows
+      - uses: actions/upload-artifact@v4
+        with:
+          name: seedhunt-windows-x86_64
+          path: seedhunt.exe
+          if-no-files-found: error
+
+  windows:
+    needs: linux
+    runs-on: windows-latest
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: seedhunt-windows-x86_64
+          path: bin
+      - name: The cross-built executable starts and passes its self-test
+        run: |
+          .\bin\seedhunt.exe version
+          .\bin\seedhunt.exe selftest --gpu off
+          if ($LASTEXITCODE -ne 0) { throw "selftest of the cross-built seedhunt.exe failed" }
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Python packages of the reference implementations
+        run: pip install -r tests/requirements.txt
+      - name: Every test against the cross-built executable
+        run: |
+          foreach ($t in "test_seedhunt", "test_examples", "test_robustness", "test_docs") {
+            python tests/$t.py bin/seedhunt.exe
+            if ($LASTEXITCODE -ne 0) { throw "$t failed" }
+          }
+      - name: Build from the sources with the gcc of the runner, self-test
+        run: |
+          gcc --version
+          powershell -ExecutionPolicy Bypass -File build.ps1
+          .\seedhunt.exe selftest --gpu off
+          if ($LASTEXITCODE -ne 0) { throw "selftest of the fresh build failed" }
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [linux, windows]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: seedhunt-windows-x86_64
+          path: bin
+      - name: The tag is the version of the program and has its section in the changelog
+        run: |
+          V="${GITHUB_REF_NAME#v}"
+          grep -q "^#define VERSION \"$V\"" src/main.c || { echo "::error::tag $GITHUB_REF_NAME is not the VERSION of src/main.c"; exit 1; }
+          awk -v v="$V" '$0 ~ "^## \\[" v "\\]" { on = 1; next } on && /^## \[/ { exit } on' CHANGELOG.md > notes.md
+          test -s notes.md || { echo "::error::CHANGELOG.md has no section for $V"; exit 1; }
+      - name: Package
+        run: |
+          D="seedhunt-${GITHUB_REF_NAME#v}-windows-x86_64"
+          mkdir "$D"
+          cp -r bin/seedhunt.exe README.md LICENSE NOTICE CHANGELOG.md docs campaigns examples "$D"/
+          zip -r "$D.zip" "$D"
+          sha256sum "$D.zip" > SHA256SUMS
+      - name: GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" seedhunt-*.zip SHA256SUMS --title "seedhunt ${GITHUB_REF_NAME#v}" --notes-file notes.md

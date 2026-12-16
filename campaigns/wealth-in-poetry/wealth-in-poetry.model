@@ -1,0 +1,303 @@
+# wealth-in-poetry.model - the puzzle "Securing Wealth in Poetry" (Trithemius, Coinmonks on Medium, 11 Feb 2019):
+# an example campaign for seedhunt.  The puzzle and how to run it: README.md in this folder.
+#
+# The article teaches how to hide the words of a seed phrase in a story, among other words of the list, in the order of
+# the phrase, with a key that gives their places.  It shows two keys:
+#   - two phone numbers: the places written one after the other (2 6 9 18 22 25 45 70 86 100 113 116), read back by
+#     taking each time the fewest digits that give a larger number                                       -> `digits 24`
+#   - the coordinates of a landmark, "every digit read increases by ten": the i-th word is in the i-th run of ten
+#     words (38.8906 N 77.0044 W -> 3 18 28 39 40 56 67 77 80 90 104 114)                                -> `step 10`
+# and ends: "If you've read this far, you've read every word required to access a wallet with .03 BTC" - with no key
+# for that wallet.  The second example gives a valid phrase with no funds; the first gives eleven words and "a".
+#
+# The readings, each a group with its share.  All shares are estimates, and most of the weight is on "not found by
+# counting" (the last line of the file):
+#    1. worked-examples          the story of the first example, whose printed key is wrong at one place at least: the
+#                                phrases that keep 8 or more of the 11 words the key does give, those words with any
+#                                word at the eleventh place (and at one more), every twelve of its 51 words of the
+#                                list; and every twelve of the 38 words of the letter of the second example
+#    2. coordinates-anywhere     the rule of the coordinates on the whole article: any landmark, any starting word
+#    3. grandfather-story        "Only you know which story contains your wealth": one word a sentence, words close
+#                                together, the forty salient words, the phone rule from the start of a paragraph
+#    4. article                  the paragraph "Imagine migrating ...", twice as dense in words of the list as the rest
+#    5. two-halves               "sent as a letter, carried as a notebook, or both": 24 words, half in each example
+#    6. longer-phrases           "two or three phone numbers": three numbers are 36 digits, eighteen places; and 15 to
+#                                24 words of the letter, of the story, by the rule of the coordinates
+#    7. from-the-title           the count starts at the title: "you've read every word" begins there
+#    8. with-a-passphrase        a word of the article, or two, as the passphrase of the phrases the two keys give
+#    9. other-paths              the cheap readings again, on less usual paths
+#   10. one-word-off-the-text    the first key points at "a", which is no word of the list: if the prize has such a slip
+#                                too, eleven words follow the rule and one is ANY word (`any 1`)
+#   11. set-apart                captions, pull quotes and bold: 52 words of the list in the order of the page
+#   12. cheap-and-not-yet-tried  the letter's phrase with two words wrong (`table`), its twelve words in any order, the
+#                                rule of the coordinates on the article read from its last word (`backwards`)
+#
+# The texts are given by their outlines, not by their words: the words of the list in order, `_7` for seven words in
+# between, `.` at the end of a sentence (tools/outline.py makes one from a text).  Places are counted as the author
+# counts them in the second example: a word is what stands between two spaces.
+#   texts/article.txt       the article from "Revolution" to "Good luck!", captions and examples included
+#   texts/article-hy.txt    the same with the hyphenated words taken apart (well-to-do = three words)
+#   texts/prose.txt         paragraphs and examples only: no headings, captions, boxes
+#   texts/story.txt         the story of the grandfather: ten paragraphs, 571 words, 110 of the list
+#   texts/page.txt, page-caption.txt   the page from its title on, without and with the caption of the first picture
+#   texts/vocabulary.txt    the different words of the article, one a line: the passphrases of reading 8
+
+target 1K4ezpLybootYF23TM4a8Y4NyP7auysnRo
+
+horizon 30d
+
+# a legacy address of February 2019: the first addresses of a BIP44 wallet; then other habits of that time
+plan main  m/44'/0'/0'/0/0-4
+plan other m/0'/0/0-1 m/0/0-1 m m/44'/0'/0'/1/0 m/44'/0'/1'/0/0 m/0'/0'/0'
+plan el    m/0/0-4 m/1/0
+
+passes p
+  none 0.8
+  unknown 0.2
+end
+
+schemes s
+  bip39 main 0.58
+  bip39 other 0.10
+  electrum2 el 0.10             # a seed made by Electrum: same word list, legacy addresses with its "standard" seed
+                                # type, and the sample seed the article prints ("witch collapse ...") is not BIP39
+  raw main 0.05                 # a phrase picked by hand and restored with a wrong checksum (Electrum allows it)
+  other 0.17
+end
+
+use passes p
+use schemes s
+
+group worked-examples 0.07
+  rule story-key-nearly-right 0.20      # at least 8 of the 11 places the printed key gets right
+  subsequence 1 with 8 of 2 6 9 18 22 25 45 70 86 100 116 _ faint _ across _ lonely _ make scale hard _2 . _2 walk _2 gate _3 camera over _ shoulder _ prepare _ enter _ old palace . _ door _ open easily _2 walk into _3 adult _ sight . _ place _ camera _2 table _3 work _3 waste . _2 dust off _ ancient board game _4 eye . _4 cupboard _4 gold medal . upon _3 notice _2 that _2 resemble _2 language . _6 hope that this _ make _2 good enough payment _2 border . any _ will _ .
+  end
+  rule story-key-one-or-two-words-off-the-text 0.08    # the words the key gives, the eleventh (and one more) any word
+  phrase 6 faint lonely scale gate camera shoulder adult game medal language * payment        # the eleventh word, where the key points at "a"
+  phrase 1 * lonely scale gate camera shoulder adult game medal language * payment
+  phrase 1 faint * scale gate camera shoulder adult game medal language * payment
+  phrase 1 faint lonely * gate camera shoulder adult game medal language * payment
+  phrase 1 faint lonely scale * camera shoulder adult game medal language * payment
+  phrase 1 faint lonely scale gate * shoulder adult game medal language * payment
+  phrase 1 faint lonely scale gate camera * adult game medal language * payment
+  phrase 1 faint lonely scale gate camera shoulder * game medal language * payment
+  phrase 1 faint lonely scale gate camera shoulder adult * medal language * payment
+  phrase 1 faint lonely scale gate camera shoulder adult game * language * payment
+  phrase 1 faint lonely scale gate camera shoulder adult game medal * * payment
+  phrase 1 faint lonely scale gate camera shoulder adult game medal language * *
+  end
+  rule story 0.57                       # every twelve of its 51 words of the list
+  subsequence 1 _ faint _ across _ lonely _ make scale hard _2 . _2 walk _2 gate _3 camera over _ shoulder _ prepare _ enter _ old palace . _ door _ open easily _2 walk into _3 adult _ sight . _ place _ camera _2 table _3 work _3 waste . _2 dust off _ ancient board game _4 eye . _4 cupboard _4 gold medal . upon _3 notice _2 that _2 resemble _2 language . _6 hope that this _ make _2 good enough payment _2 border . any _ will _ .
+  end
+  rule letter 0.10                      # every twelve of its 38
+  subsequence 1 such _ asset _10 when you have _ trial _ front _2 supreme _4 . load _3 logic _3 provide _2 escape . symbol _5 used _ often _ possible _ order _3 story . _ client _3 make that _3 bomb _ . they _3 way _2 friend picnic _2 river when _4 person _3 aerobic _ . _8 . _4 mystery during _ attack they _2 ginger _2 honey _ bring _2 picnic .
+  end
+  void both-stories-together-or-more-words 0.05
+end
+
+group coordinates-anywhere 0.02
+  rule step-of-ten 1
+  subsequence 0.60 step 10 "texts/article.txt"
+  subsequence 0.20 step 10 "texts/prose.txt"
+  subsequence 0.20 step 10 "texts/article-hy.txt"
+  end
+end
+
+group grandfather-story 0.02
+  rule one-word-a-sentence 0.12         # twelve sentences in a row, a word from each
+  subsequence 1 sentences 0 "texts/story.txt"
+  end
+  rule close-together 0.04              # never more than fifteen words between two words of the phrase
+  subsequence 1 gap 15 "texts/story.txt"
+  end
+  rule salient-words 0.12               # the forty words of the list that stand out in it (rare, said once, on the theme)
+  subsequence 1 early decade shift six frequent main room hidden trap door wealth silver hidden purchase fine boat cost apart second party cause wealth upper future assume assume hidden neutral zone network bleak cousin abandon country twice present story today often heavy
+  end
+  rule phone-from-a-paragraph 0.04      # the phone rule, the count starting at one of its paragraphs
+  subsequence 1 digits 24 from 210 "texts/article.txt"
+  subsequence 1 digits 24 from 255 "texts/article.txt"
+  subsequence 1 digits 24 from 317 "texts/article.txt"
+  subsequence 1 digits 24 from 363 "texts/article.txt"
+  subsequence 1 digits 24 from 490 "texts/article.txt"
+  subsequence 1 digits 24 from 564 "texts/article.txt"
+  end
+  void its-words-with-no-rule-to-count-them 0.68
+end
+
+group article 0.01
+  rule imagine 0.45                     # "Imagine migrating from your home ...": 36 words of the list in 95
+  subsequence 1 _4 home _3 country _3 away . _3 cash _ gold you use _ local _ exchange _3 . you _8 seed _ into _ story destroy _4 travel _3 country _ any evidence _2 net worth . when you arrive you can _5 story _ exchange _2 local _ . _3 you sell _ you can start _2 life _3 loan _2 credit .
+  end
+  rule one-word-a-sentence-anywhere 0.20
+  subsequence 1 sentences 0 "texts/article.txt"
+  end
+  rule salient-words-of-the-article 0.20
+  subsequence 1 decade shift frequent trap silver purchase boat apart neutral zone bleak cousin abandon limit digital tool flee digital notable border security identify detect engage phrase practice despair creek suspect fringe enable secret element spy develop library arrive unaware donate august
+  end
+  void elsewhere 0.15
+end
+
+# ---------------------------------------------------------------------------------------------------------------------
+# readings 5 to 9: longer phrases, other starting points, a passphrase, other paths
+
+plan wide m/44'/0'/0'/0/5-19 m/44'/0'/0'/1/1-4 m/44'/0'/1'/0/1-4 m/44'/0'/2'/0/0-4 m/0'/0/2-9 m/0/2-9 m/0'/0'/1' m/0'/0'/2' m/0'/0-4 m/0-4
+
+schemes whole                   # a phrase a wallet made: no wrong checksum, no Electrum (those are of twelve words)
+  bip39 main 0.72
+  bip39 other 0.10
+  other 0.18
+end
+
+schemes far-paths              # the share of the group below is what `other 0.17` above leaves room for
+  bip39 wide 1
+end
+
+passes read-in-the-article
+  file "texts/vocabulary.txt" 0.25
+  combine 0.20 "texts/vocabulary.txt" "texts/vocabulary.txt" sep " "
+  combine 0.10 "texts/vocabulary.txt" "texts/vocabulary.txt"
+  unknown 0.45
+end
+
+group two-halves 0.015
+  use schemes whole
+  rule notebook-then-letter 0.60
+  words 24
+  subsequence 1 with 12 of 124 125 126 127 128 129 130 131 132 133 134 135 _ faint _ across _ lonely _ make scale hard _2 . _2 walk _2 gate _3 camera over _ shoulder _ prepare _ enter _ old palace . _ door _ open easily _2 walk into _3 adult _ sight . _ place _ camera _2 table _3 work _3 waste . _2 dust off _ ancient board game _4 eye . _4 cupboard _4 gold medal . upon _3 notice _2 that _2 resemble _2 language . _6 hope that this _ make _2 good enough payment _2 border . any _ will _ . asset trial load escape symbol story bomb picnic river aerobic mystery honey
+  end
+  rule letter-then-notebook 0.40
+  words 24
+  subsequence 1 with 12 of 1 2 3 4 5 6 7 8 9 10 11 12 asset trial load escape symbol story bomb picnic river aerobic mystery honey _ faint _ across _ lonely _ make scale hard _2 . _2 walk _2 gate _3 camera over _ shoulder _ prepare _ enter _ old palace . _ door _ open easily _2 walk into _3 adult _ sight . _ place _ camera _2 table _3 work _3 waste . _2 dust off _ ancient board game _4 eye . _4 cupboard _4 gold medal . upon _3 notice _2 that _2 resemble _2 language . _6 hope that this _ make _2 good enough payment _2 border . any _ will _ .
+  end
+end
+
+group longer-phrases 0.010
+  use schemes whole
+  rule story-three-phone-numbers 0.30   # eighteen words, their places written in 36 digits
+  words 18
+  subsequence 1 digits 36 _ faint _ across _ lonely _ make scale hard _2 . _2 walk _2 gate _3 camera over _ shoulder _ prepare _ enter _ old palace . _ door _ open easily _2 walk into _3 adult _ sight . _ place _ camera _2 table _3 work _3 waste . _2 dust off _ ancient board game _4 eye . _4 cupboard _4 gold medal . upon _3 notice _2 that _2 resemble _2 language . _6 hope that this _ make _2 good enough payment _2 border . any _ will _ .
+  end
+  rule story-fifteen-in-36-digits 0.04
+  words 15
+  subsequence 1 digits 36 _ faint _ across _ lonely _ make scale hard _2 . _2 walk _2 gate _3 camera over _ shoulder _ prepare _ enter _ old palace . _ door _ open easily _2 walk into _3 adult _ sight . _ place _ camera _2 table _3 work _3 waste . _2 dust off _ ancient board game _4 eye . _4 cupboard _4 gold medal . upon _3 notice _2 that _2 resemble _2 language . _6 hope that this _ make _2 good enough payment _2 border . any _ will _ .
+  end
+  rule letter-15 0.07
+  words 15
+  subsequence 1 such _ asset _10 when you have _ trial _ front _2 supreme _4 . load _3 logic _3 provide _2 escape . symbol _5 used _ often _ possible _ order _3 story . _ client _3 make that _3 bomb _ . they _3 way _2 friend picnic _2 river when _4 person _3 aerobic _ . _8 . _4 mystery during _ attack they _2 ginger _2 honey _ bring _2 picnic .
+  end
+  rule letter-18 0.10
+  words 18
+  subsequence 1 such _ asset _10 when you have _ trial _ front _2 supreme _4 . load _3 logic _3 provide _2 escape . symbol _5 used _ often _ possible _ order _3 story . _ client _3 make that _3 bomb _ . they _3 way _2 friend picnic _2 river when _4 person _3 aerobic _ . _8 . _4 mystery during _ attack they _2 ginger _2 honey _ bring _2 picnic .
+  end
+  rule letter-21 0.03
+  words 21
+  subsequence 1 such _ asset _10 when you have _ trial _ front _2 supreme _4 . load _3 logic _3 provide _2 escape . symbol _5 used _ often _ possible _ order _3 story . _ client _3 make that _3 bomb _ . they _3 way _2 friend picnic _2 river when _4 person _3 aerobic _ . _8 . _4 mystery during _ attack they _2 ginger _2 honey _ bring _2 picnic .
+  end
+  rule letter-24 0.08
+  words 24
+  subsequence 1 such _ asset _10 when you have _ trial _ front _2 supreme _4 . load _3 logic _3 provide _2 escape . symbol _5 used _ often _ possible _ order _3 story . _ client _3 make that _3 bomb _ . they _3 way _2 friend picnic _2 river when _4 person _3 aerobic _ . _8 . _4 mystery during _ attack they _2 ginger _2 honey _ bring _2 picnic .
+  end
+  rule coordinates-15 0.06              # fifteen digits: a longer pair of coordinates
+  words 15
+  subsequence 1 step 10 "texts/article.txt"
+  end
+  rule story-15 0.08
+  words 15
+  subsequence 1 _ faint _ across _ lonely _ make scale hard _2 . _2 walk _2 gate _3 camera over _ shoulder _ prepare _ enter _ old palace . _ door _ open easily _2 walk into _3 adult _ sight . _ place _ camera _2 table _3 work _3 waste . _2 dust off _ ancient board game _4 eye . _4 cupboard _4 gold medal . upon _3 notice _2 that _2 resemble _2 language . _6 hope that this _ make _2 good enough payment _2 border . any _ will _ .
+  end
+  void eighteen-and-more-elsewhere 0.24
+end
+
+group from-the-title 0.004
+  rule step-of-ten-from-the-title 1
+  subsequence 0.6 step 10 "texts/page.txt"
+  subsequence 0.4 step 10 "texts/page-caption.txt"
+  end
+end
+
+group with-a-passphrase 0.006
+  use passes read-in-the-article
+  use schemes whole
+  rule letter-key 0.55
+  phrase 1 asset trial load escape symbol story bomb picnic river aerobic mystery honey
+  end
+  rule story-key-eleventh-open 0.45
+  phrase 1 faint lonely scale gate camera shoulder adult game medal language * payment
+  end
+end
+
+group other-paths 0.006
+  use schemes far-paths
+  rule far-story-key-nearly-right 0.30
+  subsequence 1 with 8 of 2 6 9 18 22 25 45 70 86 100 116 _ faint _ across _ lonely _ make scale hard _2 . _2 walk _2 gate _3 camera over _ shoulder _ prepare _ enter _ old palace . _ door _ open easily _2 walk into _3 adult _ sight . _ place _ camera _2 table _3 work _3 waste . _2 dust off _ ancient board game _4 eye . _4 cupboard _4 gold medal . upon _3 notice _2 that _2 resemble _2 language . _6 hope that this _ make _2 good enough payment _2 border . any _ will _ .
+  end
+  rule far-story-key-eleventh-open 0.10
+  phrase 1 faint lonely scale gate camera shoulder adult game medal language * payment
+  end
+  rule far-letter 0.25
+  subsequence 1 such _ asset _10 when you have _ trial _ front _2 supreme _4 . load _3 logic _3 provide _2 escape . symbol _5 used _ often _ possible _ order _3 story . _ client _3 make that _3 bomb _ . they _3 way _2 friend picnic _2 river when _4 person _3 aerobic _ . _8 . _4 mystery during _ attack they _2 ginger _2 honey _ bring _2 picnic .
+  end
+  rule far-step-of-ten 0.35
+  subsequence 1 step 10 "texts/article.txt"
+  end
+end
+
+# ---------------------------------------------------------------------------------------------------------------------
+# readings 10 to 12.  The whole article under the rule of the coordinates with one free word is 25 days of work at
+# 173,000 seeds a second, and comes last.
+
+group one-word-off-the-text 0.010
+  rule story-key-nine-and-one 0.30        # nine or more of the eleven places the first key gets right, and one word that is anywhere
+  subsequence 1 any 1 with 9 of 2 6 9 18 22 25 45 70 86 100 116 _ faint _ across _ lonely _ make scale hard _2 . _2 walk _2 gate _3 camera over _ shoulder _ prepare _ enter _ old palace . _ door _ open easily _2 walk into _3 adult _ sight . _ place _ camera _2 table _3 work _3 waste . _2 dust off _ ancient board game _4 eye . _4 cupboard _4 gold medal . upon _3 notice _2 that _2 resemble _2 language . _6 hope that this _ make _2 good enough payment _2 border . any _ will _ .
+  end
+  rule letter-key-ten-and-one 0.04        # the second key with two places wrong, one of them on a word off the text
+  subsequence 1 any 1 with 10 of 3 18 28 39 40 56 67 77 80 90 104 114 such _ asset _10 when you have _ trial _ front _2 supreme _4 . load _3 logic _3 provide _2 escape . symbol _5 used _ often _ possible _ order _3 story . _ client _3 make that _3 bomb _ . they _3 way _2 friend picnic _2 river when _4 person _3 aerobic _ . _8 . _4 mystery during _ attack they _2 ginger _2 honey _ bring _2 picnic .
+  end
+  rule coordinates-grandfather-and-one 0.14
+  subsequence 1 any 1 step 10 "texts/story.txt"
+  end
+  rule coordinates-letter-and-one 0.08
+  subsequence 1 any 1 step 10 such _ asset _10 when you have _ trial _ front _2 supreme _4 . load _3 logic _3 provide _2 escape . symbol _5 used _ often _ possible _ order _3 story . _ client _3 make that _3 bomb _ . they _3 way _2 friend picnic _2 river when _4 person _3 aerobic _ . _8 . _4 mystery during _ attack they _2 ginger _2 honey _ bring _2 picnic .
+  end
+  rule coordinates-story-and-one 0.14
+  subsequence 1 any 1 step 10 _ faint _ across _ lonely _ make scale hard _2 . _2 walk _2 gate _3 camera over _ shoulder _ prepare _ enter _ old palace . _ door _ open easily _2 walk into _3 adult _ sight . _ place _ camera _2 table _3 work _3 waste . _2 dust off _ ancient board game _4 eye . _4 cupboard _4 gold medal . upon _3 notice _2 that _2 resemble _2 language . _6 hope that this _ make _2 good enough payment _2 border . any _ will _ .
+  end
+  rule coordinates-anywhere-and-one 0.30
+  subsequence 1 any 1 step 10 "texts/article.txt"
+  end
+end
+
+group set-apart 0.002
+  rule captions-quotes-bold 1
+  subsequence 1 photo network have used since method wealth short few example private key seed phrase can best enable safe people used century history what seed into develop people around world library seed list seed body such poem story letter story phone number letter beauty that they sight this word access good best
+  end
+end
+
+group cheap-and-not-yet-tried 0.002
+  rule letter-two-words-wrong 0.30        # the phrase of the letter, one or two of its words any word of the list
+  table top 79                            # 1 phrase as it is, 12 lines with one word open, 66 with two
+    place 1 asset 0.9
+    place 2 trial 0.9
+    place 3 load 0.9
+    place 4 escape 0.9
+    place 5 symbol 0.9
+    place 6 story 0.9
+    place 7 bomb 0.9
+    place 8 picnic 0.9
+    place 9 river 0.9
+    place 10 aerobic 0.9
+    place 11 mystery 0.9
+    place 12 honey 0.9
+  end
+  end
+  rule letter-any-order 0.20              # its twelve words, the order not the one of the text
+  pick 12 from asset trial load escape symbol story bomb picnic river aerobic mystery honey
+  end
+  rule coordinates-backwards 0.50         # ten words a digit, counted from the end of the article
+  subsequence 0.60 backwards step 10 "texts/article.txt"
+  subsequence 0.20 backwards step 10 "texts/prose.txt"
+  subsequence 0.20 backwards step 10 "texts/article-hy.txt"
+  end
+end
+
+void key-never-published-or-not-found-by-counting 0.825

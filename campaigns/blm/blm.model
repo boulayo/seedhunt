@@ -1,0 +1,1054 @@
+# blm.model - a tree of hypotheses for the "BLM 0.2 BTC" picture puzzle: an example campaign for seedhunt.
+# The puzzle and how to run the campaign: README.md in this folder.  The language: docs/LANGUAGE.md.
+#
+# Every number here is a judgement, written down so that it can be argued with and changed.  Shares are relative among
+# the children of one node; `seedhunt plan blm` prints the absolute probabilities, what a given time covers and what the
+# file defines without using it.  Changing a number changes the order of the units, never the work already in the
+# journal: a unit is known by the words, positions, passphrase and paths it tries, not by its probability.
+#
+# To change it by hand
+#   - the numbers most worth arguing with are the `let` lines below: everything that depends on them follows;
+#   - a block of lines used in several rules is written once (`define name` ... `end define`) and put where it is needed
+#     with `insert name`;
+#   - a unit is named after ALL the pick lines of its rule: adding, removing or moving one renames every unit of the rule,
+#     and the journal forgets them.  So a new word or a new idea goes into a rule of its own (see `text-cipher`), which
+#     leaves the others as they are; pins of a `free` option are named in the units too: add new ones at the end;
+#   - `seedhunt where blm "twelve words"` says whether a phrase is in the plan, in which units and after how long;
+#     `seedhunt ids blm` before and after a change shows which units keep their name.
+#
+# The readings in short (each is argued where it is written)
+#   - words: six "strong" words carry a mark each (moon tower food this subject real); the others come from the author's
+#     own odd sentences, the marks in the texts he copied, the drawn objects, the Latin mottos, the rune lines;
+#   - the dial: every hand lies between two numbers, and their sums (3, 13, 21) may be positions; moon, the 13, may be
+#     the passphrase.  Each family of rules is a pair: with moon among the words, and with moon as the passphrase;
+#   - order: position devices as switches, reading directions, the author's sentences as runs of consecutive words, the
+#     dated scenes as layers of a chronology, the dial as twelve sectors;
+#   - also: a word that stands twice, a short phrase of 3, 6 or 9 words, one word nobody has named, a brain wallet,
+#     wallets that do not follow BIP44, and the low-entropy families (../low-entropy).
+#
+# How to read the tree
+#   level 1   what kind of puzzle this is      rule-built / words hidden one by one / outside every standard scheme
+#   level 2   which rule names the words       written words, drawn objects, the "sum 60", the layout ...
+#   level 3   moon: a word, or the passphrase  each family is a pair: with moon among the words, and without
+#   level 4   which words (pick lines)         inside a rule every admissible set weighs the product of the odds of its words
+#   level 5   how they are ordered             position devices as switches (correlated through `case`), chains, sequences
+#   level 6   passphrase, then scheme + paths  conditional on the rule
+
+# ---------------------------------------------------------------------------------------------------------------------
+# the space: the plan holds the units that fit in this much work at the measured speed, the most probable per second
+# first.  `seedhunt plan` says when half and 95% of it are covered.  --horizon on the command line overrides it.
+horizon 120d
+
+# ---------------------------------------------------------------------------------------------------------------------
+# the numbers everything else follows from
+#
+# The dial.  Every hand lies half-way between two numbers and the caption under the dial says "sum of two numbers":
+# TOWER 1+2 = 3, MOON 12+1 = 13, the hand without a label 10+11 = 21.  The MOON hand is the only one drawn through the
+# hub, and its tail lies between 6 and 7: 13 again (the only diameter of a dial whose two ends give the same sum).  LUNA
+# is written in capitals inside the 13th Amendment.  If the sums are positions, tower is the third word and moon is the
+# thirteenth: the passphrase, or, of twelve words, the first.
+let sums        0.45                    # the sums on the dial are positions
+let pass_if     0.55                    # ... and then moon is the passphrase, the "13th word"
+let first_if    0.28                    # ... or moon is the first word (13 = 12 + 1)
+let pass_ifnot  0.08                    # moon is the passphrase although the sums are not positions
+let x_is_ten    0.14                    # "black day number X": the X is a Roman ten and black is the tenth word.  The X is a
+                                        # hand-drawn cross with one long stroke, unlike the XX on the tablet: hence the low figure
+
+# what follows from them (Bayes): the weights of the three cases of the dial, with moon a word and with moon the passphrase
+let not_sums    1 - $sums
+let else_if     1 - $pass_if - $first_if
+let word_ifnot  1 - $pass_ifnot
+let w_not       $not_sums * $word_ifnot         # moon a word, the sums are not positions
+let w_first     $sums * $first_if               # moon a word, the first
+let w_else      $sums * $else_if                # moon a word, elsewhere
+let p_not       $not_sums * $pass_ifnot         # moon the passphrase, the sums are not positions
+let p_sums      $sums * $pass_if                # moon the passphrase, the sums are positions
+let moon_word   $w_not + $w_first + $w_else     # 0.7085: the share of the rules with moon among the words
+let moon_pass   $p_not + $p_sums                # 0.2915: the share of their twins, where moon is the passphrase
+
+# ---------------------------------------------------------------------------------------------------------------------
+# what is searched for: the prize and the two addresses funded with it on 10 May 2020 (same wallet, never spent)
+target 1KfZGvwZxsvSmemoCmEV75uqcNzYBHjkHZ
+target 1Arzbmrwz1hkTwDtHqZoh4SkdA2MtJbego
+target 1PrHYe3sL6hLmScuAKhCmn7vQ88kceyHoM
+
+# paths.  Every derived key costs every seed about a microsecond of processor, and the processor is what feeds the card:
+# so the paths are split by how likely they are, and each plan is paid for only by the units it is worth it for.
+#   core   the first three receiving addresses of the first BIP44 account (three payments on the same day, one new wallet)
+#   alt    the first address of the second and third account; the m/0'/0/i of the BRD-style mobile wallets
+#   deep   addresses 4 to 20 of the first account, and its first three change addresses
+# A first run of this campaign had the paths of `core` and `alt` in one plan: `earlier` makes its units count for both.
+plan core m/44'/0'/0'/0/0-2
+earlier core m/44'/0'/0'/0/0-2 m/44'/0'/1'/0/0 m/44'/0'/2'/0/0 m/0'/0/0-2
+plan alt  m/44'/0'/1'/0/0 m/44'/0'/2'/0/0 m/0'/0/0-2
+earlier alt m/44'/0'/0'/0/0-2 m/44'/0'/1'/0/0 m/44'/0'/2'/0/0 m/0'/0/0-2
+plan deep m/44'/0'/0'/0/3-19 m/44'/0'/0'/1/0-2
+plan el   m/0/0-2
+# "bitcoins for the black day number X": if X is a number of the wallet, it is one of the numbers of the picture -- the sums
+# on the dial (3, 13, 21), the X as a Roman ten, the XX on the tablet.  As address numbers 3, 10 and 13 are in `deep`.
+# wallets that do not follow BIP44: m/0/i and m/i (the first BIP32 wallets), the account key used as a chain, hardened leaves
+plan odd  m/0/0-2 m/0-2 m/44'/0'/0'/0-2 m/0'/0'/0' m/0'/0'/1' m/0'/0'/2'
+plan tarot m/44'/0'/0'/0/16 m/44'/0'/0'/0/18 m/44'/0'/0'/0/34 m/44'/0'/16'/0/0 m/44'/0'/18'/0/0 m/44'/0'/34'/0/0
+plan far  m/44'/0'/0'/0/20-21 m/44'/0'/3'/0/0 m/44'/0'/10'/0/0 m/44'/0'/13'/0/0 m/44'/0'/20'/0/0 m/44'/0'/21'/0/0
+
+# ---------------------------------------------------------------------------------------------------------------------
+# word lists
+list strong moon tower food this subject real
+list surface24 black brave can end find first food future matter moon more one only order peace phrase picture police real seed this tower welcome world
+list sum60 lobster moon orbit portion regret scissors sniff supply tower verb year
+list sum60_rest lobster orbit portion regret scissors sniff supply verb year
+# the BIP39 words that carry a typographic mark (census: 20 words, the six strong ones among them)
+list marked_wp problem common solution spend double sign sing absent arrive public order proof   # in the order of the text
+list wp_plain about announce aware base check coin company confirm course decide define depend digital direct entire issue just key
+list wp_plain later like live model must next owner purpose return system transfer unit verify way   # copied text, no mark
+# text blocks, each in its own order: words taken from one block keep the order they have there
+list blk_instruction find seed phrase this picture
+list blk_slogans black matter peace end police one more
+list blk_title welcome brave world
+list blk_faint future first
+list blk_plinth only real
+list blk_amendment party place subject
+# the BIP39 words of one sentence, in its order: under `together` those that are in the phrase stand next to each other
+list run_faint future this first            # PAY FOR THE FUTURE. THIS IS THE FIRST PREDICTION.
+list run_plinth only real                   # ONLY real BITCOIN
+list run_caps common solution               # COMMON SOLUTION, the two words written in capitals in the micro-text
+list written_rest find seed phrase picture matter peace end police more can welcome brave world arrive problem sign proof
+list written_rest double spend party place                        # the other written words, for the rule `sentences`
+list cipher day number two                  # his ciphered lines, translated: black DAY NUMBER X, sum of TWO NUMBERs, TUES.DAY
+# words found by going through the whole word list instead of the picture
+list latin_rest know cause reason thing good where there country home say   # RERUM COGNOSCERE CAUSAS, UBI BENE IBI PATRIA, sic dixit
+list runes_rest hope coin rain              # "I hope ...", "... bitcoins ...", "for a black day" = for a rainy day
+list after_the party coin next public end problem entire company one only order time    # after THE on the pedestal and in the micro-text
+# time.  The words with an anchor in the picture that name a time; and the located words in layers,
+# earliest first, by the date of the thing that carries them (two datings: by the thing, and by the event of 2020 it
+# stands for) and in broad periods
+# the picture read as its author would write it: words that name an oddity of the picture instead of a thing drawn in
+# it - the alphabet of Gravity Falls used for a word that hides nothing, the mirrored seal, the dial turned by 73 degrees,
+# the exchanged ties, the five faint texts, the one cast shadow, the drawn frame, the dark "des agreed" of the strip, the
+# index of tower plus or minus that of moon ("sum of two numbers"), the pyramid over the 5 and the 6, the empty badge
+list oddities gravity fall stamp turn rotate exchange change fade faint shadow frame disagree interest into final cover void under great novel
+list time_words history predict early decade century october december half march debate
+list strong5 tower food this subject real
+list era_seal pyramid eye
+list era_1865 section neither crime party have exist any place subject
+list era_statue liberty
+list era_title welcome brave world
+list era_gun order gun
+list era_needle tower food
+list era_moon moon
+list era_flag flag
+list era_strip they need proof that time major agree receive
+list era_plinth only real
+list era_camera camera
+list era_covid virus hand mask
+list era_floyd can black matter peace end police one more
+list era_gold gold
+list era_picture clock find seed phrase this picture
+list era_vote vote
+list era_future future first
+list known about absent accident accuse add address agree announce anxiety any apple arrive arrow assist aware
+list known axis badge base bitter black blood blue boss box bracket brave brick cable camera can cause century
+list known charge check choice circle clock code coin common company confirm country course cream crime cross
+list known day deal debate decade december decide define depend dial digital direct dismiss disorder double
+list known early empty end enough entire entry exist eye face find fire first fix flag flip focus food future
+list known ghost glass glove gold good green gun half hand have health history home hood hope hour identify
+list known ignore issue just key know large later lens liberty life like live lobster loop major march mask
+list known matter maximum maze mercy minimum minute mirror mobile model moon more must neck need neither news
+list known next nominee number october one only orbit order owner paper party payment peace people phone phrase
+list known picture place police portion power predict price problem proof public punch purpose pyramid question
+list known race rain real reason receive regret return rifle robot satoshi say scissors second section security
+list known seed select shy sign sing slogan sniff solution space spend square stable state subject supply swap
+list known switch system ten that there they thing this thumb time title torch total tower trade transfer trust
+list known twelve twenty twin two unit unknown verb verify virus voice vote way weapon welcome where world year
+list known yellow zero
+list located45 pyramid eye section neither crime party have exist any place liberty welcome brave world order gun flag they need proof that time major agree receive only camera virus hand mask can matter peace end police one more gold clock find seed phrase picture future first
+list drawn_twice question hood              # the red "?" (after the year, between the two men); Floyd's hoodie and the hooded bust
+list census_objects dial cross circle box square empty badge thumb people satoshi mirror code hour second minute yellow
+list census_objects unknown ghost blood glass twelve slogan title
+# pools of the readings
+list text_wide find seed phrase picture welcome brave world matter peace end police more can place absent public major receive
+list obj_wide clock hand gun gold virus face lens rifle weapon torch glove punch
+list hour large maze nominee accident assist boss charge cream dismiss entry fix good ignore
+list t3 year number two hope flag gold hand clock matter end more can peace life total add ten twenty gun rifle weapon
+list t3 glove apple virus phone mobile state trade paper address there stable power punch torch identify agree need
+list t3 that they predict payment neck health price debate swap switch flip mirror green blue space security twin
+list t3 crime exist neither party place section any have thing cause know news voice march deal axis maximum minimum
+list t3 accuse fire shy double sign trust spend problem common solution arrive public proof receive major world brave
+list t3 welcome find seed phrase picture
+list t15 sing lobster orbit portion regret scissors sniff supply verb large maze nominee focus lens cable hood arrow
+list t15 brick bracket loop history zero choice select enough mercy robot disorder anxiety race bitter absent
+list located_rest agree any brave camera can clock crime end exist eye find first flag future gold gun hand have
+list located_rest liberty major mask matter more need neither one only order party peace phrase picture place police
+list located_rest proof pyramid receive section seed that they time virus vote welcome world
+list alpha black brave camera can clock day end eye find first flag food future gold hand liberty mask matter moon
+list alpha more number one only order peace phrase picture police proof pyramid real seed subject this time tower vote
+list alpha welcome world year
+list alpha_rest black brave camera can clock day end eye find first flag future gold hand liberty mask matter more
+list alpha_rest number one only order peace phrase picture police proof pyramid seed time vote welcome world year
+
+# geometric reading orders of the 53 located words -- generated by make_lists.py from word_locations.tsv
+list geo_dial moon liberty tower hand virus flag gold mask order find seed welcome this phrase picture brave black peace can camera matter more police one end world gun eye food section neither crime party have exist any place subject pyramid vote clock receive agree major time that proof need they real only first future
+list geo_x future first they hand only real virus liberty gold flag mask need moon proof tower that clock time welcome pyramid eye this phrase seed order find major brave picture agree gun world receive can vote black matter food peace end police more one party neither any camera crime place section have subject exist
+list geo_y camera order find mask peace more black virus police seed matter one hand gold end phrase can this picture welcome flag brave world food gun liberty section neither eye tower crime have party exist moon any place subject future clock first pyramid only real vote agree major need proof receive that they time
+list geo_diag hand virus mask gold flag order find seed future liberty phrase first this welcome only picture real moon brave they tower black peace can clock camera matter more police eye need world proof gun one end that pyramid time food major agree vote receive neither section party crime any have place subject exist
+list geo_anti they only real first future need proof that time liberty moon clock major tower agree pyramid flag eye hand receive virus gold vote gun mask brave welcome world this phrase picture seed any party place crime neither subject have food section exist find can order black end matter police one peace more camera
+list geo_rows3 hand virus gold mask phrase seed order find can black matter peace end police more one camera liberty flag welcome this brave picture gun world food future first they only real need moon proof tower that clock time pyramid eye major agree receive vote party neither any crime place section have subject exist
+list geo_rows4 hand virus mask seed order find black matter peace police more one camera gold flag welcome this phrase brave picture can end liberty moon tower eye gun world food party neither any crime place section have exist future first they only real need proof that clock time pyramid major agree receive vote subject
+list geo_rows6 mask order find peace more camera hand virus gold phrase seed can black matter end police one flag welcome this brave picture liberty gun world food future first moon tower clock pyramid eye party neither any crime place section have subject exist they only real need proof that time major agree receive vote
+list geo_cols4 mask virus hand gold flag liberty moon future first only real need proof they order find seed phrase this picture welcome brave eye tower clock pyramid major that time black matter can world food gun vote agree receive camera peace more police one end section neither crime have party exist any place subject
+list geo_snake4 hand virus mask seed order find black matter peace police more one camera end can picture brave phrase this welcome flag gold liberty moon tower eye gun world food party neither any crime place section have exist subject vote receive agree major pyramid time clock that proof need real only they first future
+list geo_hub clock tower moon pyramid eye that time proof need liberty major real first only future agree they gun brave flag world welcome receive this vote picture phrase gold seed hand virus can food mask party find order any neither crime place section have subject black end matter exist police one peace more camera
+list geo_seal vote receive agree major pyramid time that proof need they real only first clock future moon liberty tower flag hand virus gold mask welcome this eye phrase order seed find brave picture can black peace matter world camera gun police more one end food section neither crime party have exist any place subject
+list geo_centre food section neither exist have crime subject party world place any vote receive gun agree major pyramid time eye that proof need clock they real moon only tower first future liberty flag hand gold virus mask welcome brave this phrase seed order find picture black peace can camera matter more police one end
+
+# ---------------------------------------------------------------------------------------------------------------------
+# passphrases.  `unknown` is the passphrase nobody can list.  The passphrase decides the address, so it existed on
+# 10 May 2020: strings born with the picture's events are out.  The hidden non-BIP39 words (BITCOIN as an acrostic,
+# TUESDAY in cipher, RUSSIA in the mottos, LUNA in the capitals of the Amendment) are tried only where two position
+# devices hold (`pins 2`): on a wider set of orders each of them would cost as much as the empty passphrase.
+passes with_moon                 # for rules where moon is one of the words
+  none 0.72
+  "BITCOIN" 0.012 pins 2
+  "bitcoin" 0.008 pins 2
+  "Bitcoin" 0.004 pins 2
+  "TUESDAY" 0.003 pins 2
+  "Tuesday" 0.003 pins 2
+  "RUSSIA" 0.003 pins 2
+  "Russia" 0.002 pins 2
+  "LUNA" 0.003 pins 2
+  "luna" 0.002 pins 2
+  "moon" 0.002 pins 2            # moon both a word and the "13th word"
+  "MOON" 0.002 pins 2
+  "2020" 0.004 pins 2
+  "13" 0.002 pins 2
+  "CHaRLy" 0.002 pins 2          # the signature, underlined like `subject`: a name is what many people use
+  "Charly" 0.002 pins 2
+  "charly" 0.002 pins 2
+  "CHR" 0.001 pins 2
+  "черный день" 0.0020 pins 2    # "black day" (a rainy day), from the ciphered line, with and without the dots of ё.
+  "чёрный день" 0.0020 pins 2    # A passphrase is hashed as the wallet would, however it was typed
+  unknown 0.217
+end
+
+passes moon13                    # for rules where moon is NOT among the words: the second hand sums to 13, the "13th word"
+  "moon" 0.40
+  "MOON" 0.33                    # as written on the hand
+  "Moon" 0.08 pins 1
+  "LUNA" 0.05 pins 1             # as written in the capitals of the 13th Amendment
+  "luna" 0.05 pins 1
+  "Luna" 0.01 pins 2
+  "луна" 0.02 pins 2             # the Russian for moon: the ciphered lines of the picture are in Russian
+  "Луна" 0.005 pins 2
+  "ЛУНА" 0.005 pins 2
+  unknown 0.05
+end
+
+# ---------------------------------------------------------------------------------------------------------------------
+# scheme and paths.  `other` = a scheme or a path outside the plans above, and a wallet-made phrase with a wrong checksum.
+schemes random_seed              # a phrase generated by a wallet (the strong words look like it: 85-90 %)
+  bip39 core 0.74               # of the 0.80 the two had together, the first three addresses take most
+  bip39 alt 0.06
+  bip39 deep 0.04               # all three targets beyond the third address, or on the change chain
+  bip39 far 0.01                # "number X" as a number of the wallet
+  bip39 odd 0.01                # a wallet that does not follow BIP44
+  brain 0.005                   # the phrase typed into a brain wallet: unlikely for a phrase a wallet made
+  electrum2 el 0.05
+  bip39 tarot 0.003             # the cards' numbers as address or account
+  other 0.082
+end
+
+schemes handmade                 # a phrase put together word by word: few wallets of 2020 take a wrong checksum
+  bip39 core 0.56
+  bip39 alt 0.04
+  bip39 deep 0.03
+  bip39 far 0.01
+  bip39 odd 0.01
+  brain 0.02                    # words put together by hand and typed into a brain wallet
+  raw core 0.15
+  electrum2 el 0.02
+  bip39 tarot 0.003
+  other 0.157
+end
+
+# ---------------------------------------------------------------------------------------------------------------------
+# orders.  A `pin` is a switch: with its probability the device is real and the word sits there; otherwise the word is
+# free.  `case` lines make switches depend on a hidden alternative: here, what the sums on the dial are.  The three
+# cases keep moon@1 and subject@1 from being believed together.  The pins of a block are named in the units: do not
+# reorder them, add new ones at the end.
+define minor-devices                         # devices that do not depend on the dial
+  pin $x_is_ten black@10                     # the X of the long rune line
+  pin 0.08 camera@2 mask@4 liberty@7         # counts: two cameras, four masks; the rays are six or seven
+  pin 0.06 vote@12                           # .VS. upside down
+  pin 0.05 police@5                          # fifth slogan line
+  pin 0.04 real@5
+  pin 0.04 day@10
+  pin 0.05 one@12                            # "NOT ONE MORE"
+end define
+
+orders dial
+  free 0.84
+    case $w_not                              # the sums are not positions
+      pin 0.05 tower@3
+      pin 0.05 eye@9 pyramid@11
+      pin 0.03 moon@1
+      pin 0.03 moon@12
+      pin 0.35 subject@1                     # "1" and "subject" are the two underlined things; but the 1 may mark the word one
+      pin 0.10 this@1                        # "THIS IS THE FIRST ..." read literally
+      pin $x_is_ten black@10
+      pin 0.08 camera@2 mask@4 liberty@7
+      pin 0.06 vote@12
+      pin 0.05 police@5
+      pin 0.04 order@3                       # the 2021 map
+      pin 0.04 real@5
+      pin 0.04 day@10
+      pin 0.05 one@12
+    case $w_first                            # they are, and moon (13 = 12 + 1) is the first word
+      pin 0.90 tower@3
+      pin 0.45 eye@9 pyramid@11
+      pin 0.95 moon@1
+      insert minor-devices
+    case $w_else                             # they are, and moon is elsewhere: the last word (12 + 1), or wherever
+      pin 0.90 tower@3
+      pin 0.45 eye@9 pyramid@11
+      pin 0.30 moon@12
+      pin 0.35 subject@1
+      pin 0.10 this@1
+      insert minor-devices
+end
+
+# `devices` allows every order.  `devices2`, `devices3`, `devices4` are the same devices for wider and wider pools, where
+# only the orders with at least 2, 3, 4 pinned positions belong to the reading: the rest is declared out (`minpins`,
+# `skip`) and counted as not searchable.  The blocks `*-m13` are for the rules where moon is the passphrase.
+orders devices like dial
+  free 0.03                                  # the mirror: every device read backwards (p -> 13 - p)
+    pin 0.35 subject@12
+    pin 0.30 tower@10
+    pin 0.20 black@3
+    pin 0.15 eye@4 pyramid@2
+    pin 0.08 camera@11 mask@9 liberty@6
+  # relative orders: where the strong words fall when the picture is read in one direction
+  chain 0.035 moon>tower>this>food>subject>real       # like the hours: by angle around the hub, from the 12
+  chain 0.020 real>moon>tower>this>food>subject       # left to right
+  chain 0.020 this>food>tower>moon>subject>real       # top to bottom
+  chain 0.015 this>moon>tower>food>real>subject       # four rows, left to right
+  chain 0.035 tower>this>food>subject>real            # the same four, for the sets without moon
+  chain 0.020 real>tower>this>food>subject
+  chain 0.020 this>food>tower>subject>real
+  chain 0.015 this>tower>food>real>subject
+  # text order: the words taken from one block of text keep the order they have in that block
+  follow 0.10 @marked_wp @blk_amendment @blk_slogans @blk_instruction @blk_title @blk_faint @blk_plinth
+  # pointers: the yellow line, camera lens -> "Order" -> the masked faces
+  chain 0.030 camera>order>mask
+  # the author's own sentences hold words that are consecutive in the phrase: "... FUTURE. THIS IS THE FIRST ...",
+  # "ONLY real ...", "COMMON SOLUTION".  The narrow pools are searched in every order anyway: this brings these orders first.
+  together 0.05 @run_faint @run_plinth @run_caps
+end
+
+define wide-pool-orders                      # for a block made `like dial`: the reading holds only where positions are pinned
+  skip 0.16                                  # mirror, reading directions, text order: not searched on a wide pool
+end define
+orders devices2 like dial
+  minpins 2
+  insert wide-pool-orders
+end
+orders devices3 like dial
+  minpins 3
+  insert wide-pool-orders
+end
+orders devices4 like dial
+  minpins 4
+  insert wide-pool-orders
+end
+
+orders devices-m13 like devices
+  cases $p_not 0 $p_sums
+end
+orders devices2-m13 like devices2
+  cases $p_not 0 $p_sums
+end
+orders devices4-m13 like devices4
+  cases $p_not 0 $p_sums
+end
+
+orders sentences                             # only the orders in which the words of a sentence stand together
+  together 1 @run_faint @run_plinth @run_caps
+  skip 0.000001                              # a set with no two words from one sentence: the reading says nothing about it
+end
+
+orders layout                                # the order is the layout itself
+  seq 0.26 @geo_dial rot rev                 # like the hours, from any starting hour, both ways
+  seq 0.12 @geo_x rev
+  seq 0.12 @geo_y rev
+  seq 0.08 @geo_rows3 rev
+  seq 0.08 @geo_rows4 rev
+  seq 0.06 @geo_rows6 rev
+  seq 0.05 @geo_cols4 rev
+  seq 0.05 @geo_snake4 rev
+  seq 0.04 @geo_diag rev
+  seq 0.03 @geo_anti rev
+  seq 0.04 @geo_hub rev
+  seq 0.04 @geo_seal rot rev
+  seq 0.03 @geo_centre rot rev
+end
+
+orders plain                                 # any order, no device: for the short phrases
+  free 1
+end
+
+orders listed                                # the phrase sorted like the wordlist
+  seq 1 @alpha rev
+end
+
+orders map2021                               # the numbered map posted on Reddit in 2021
+  free 1
+    pin 0.90 subject@1 camera@2 order@3 mask@4 real@5 day@10 pyramid@11
+end
+
+use orders devices
+use passes with_moon
+use schemes random_seed
+
+# ---------------------------------------------------------------------------------------------------------------------
+# pools of words, written once.  A `pick` line added to a pool goes at its END (see the top of the file).
+define with-moon                             # moon is one of the twelve words
+  pick all from moon tower food
+end define
+define moon-is-the-passphrase                # moon is the "13th word": the twin of every family
+  pick all from tower food
+  pick 0 from moon
+  passes moon13
+end define
+define almost-certain                        # the strong words that rest on one mark each may be misread: very likely in, not
+  pick 0-1 odds 40 from this short 2         # certain.  A set without one of them is searched only where two positions
+  pick 0-1 odds 20 from subject short 2      # are pinned (`short 2`): in every order it would cost too much
+  pick 0-1 odds 20 from real short 2
+end define
+define text-pool                             # the author's own odd sentences, and the marks in the texts he copied
+  pick 0-1 odds 6 from one                   # two marks: ONe, and the underlined 1 (if it does not mean "first word")
+  pick 0-1 odds 5 from black                 # no typographic mark, but said three times: BLACK, the rune text, the Latin proverb
+  pick 0-1 odds 3 from order                 # "Order and stability": a sentence of the author's own, in yellow cursive
+  pick 0-2 odds 2.5 from future first        # "PAY FOR THE FUTURE. THIS IS THE FIRST PREDICTION.": odd sentences of his own
+  pick 0-1 odds 1.5 from only                # "ONLY real BITCOIN"
+  pick 0-1 odds 2 from solution              # marks in the copied text, graded on the pixels
+  pick 0-1 odds 1.5 from arrive
+  pick 0-1 odds 1.5 from sign sing
+  pick 0-1 odds 1.5 from problem
+  pick 0-1 odds 1.2 from common
+  pick 0-3 odds 1 from double proof spend
+  pick 0-1 odds 0.8 from party
+end define
+define seal                                  # the seal lies on the clock dial, where the hands give numbers
+  pick 1-2 odds 4 from eye pyramid
+end define
+define objects-pool                          # drawn things with a device of their own
+  pick 0-1 odds 5 from black
+  pick 0-1 odds 3 from order
+  pick 0-1 odds 4 from eye                   # the seal lies on the dial: an odd object in this picture, with a number
+  pick 0-1 odds 4 from pyramid
+  pick 0-1 odds 3 from camera
+  pick 0-1 odds 3 from mask
+  pick 0-1 odds 3 from liberty
+  pick 0-1 odds 2 from vote
+  pick 0-1 odds 2 from police
+  pick 0-1 odds 1.5 from day
+  pick 0-1 odds 1.5 from flag
+end define
+define objects-wide-pool
+  pick 0-1 odds 2 from one
+  pick 0-2 odds 1 from future first
+  pick 1-6 odds 1 from @obj_wide
+end define
+define mixture-pool                          # every word with its own odds: what we recognise, and the long tail
+  pick 0-1 odds 1000 from tower
+  pick 0-1 odds 1000 from food
+  pick 0-1 odds 400 from this
+  pick 0-1 odds 200 from subject
+  pick 0-1 odds 200 from real
+  pick 0-1 odds 60 from black
+  pick 0-1 odds 15 from order
+  pick 0-1 odds 15 from eye
+  pick 0-1 odds 15 from pyramid
+  pick 0-1 odds 10 from camera
+  pick 0-1 odds 10 from mask
+  pick 0-1 odds 10 from liberty
+  pick 0-1 odds 10 from first
+  pick 0-1 odds 5 from day
+  pick 0-1 odds 3 from one
+  pick 0-1 odds 3 from vote
+  pick 0-1 odds 3 from police
+  pick 0-3 odds 5 from future only time
+  pick 0-6 odds 3 from @t3
+  pick 0-4 odds 1.5 from @t15
+  pick 0-2 odds 1 from @wp_plain
+  pick 0-2 odds 0.02 from any
+end define
+
+# =====================================================================================================================
+# 1. CLOSED READINGS: a rule says which words count, and the pool it gives is small enough to be searched.
+#
+#    Why text first.  The phrase existed in May 2020, the picture came in October: twelve random words had to be put
+#    into a picture about the year.  A random word fits such a picture by itself about once in thirty, so nearly all
+#    twelve had to be forced in.  The six we know were all forced in as TEXT with a mark (a label on a foreign object,
+#    a doubled word, an underline, the wrong case), none as a drawing, and the strong ones are marked more than once
+#    (this four times, moon as a label and as LUNA, black in three languages, one as ONe and as the underlined 1).
+#    So the first place to look for the other six is the author's own odd sentences and the marks in the texts he copied.
+group closed-readings 0.25
+
+  group text 0.105
+    group narrow 0.485                       # the narrow pool, in every order
+      rule text $moon_word
+        insert with-moon
+        insert almost-certain
+        insert text-pool
+      end
+      rule text-moon13 $moon_pass
+        insert moon-is-the-passphrase
+        insert almost-certain
+        insert text-pool
+        orders devices-m13
+      end
+    end
+    group with-the-seal 0.195                # the narrow pool with the eye or the pyramid of the seal
+      rule text-seal $moon_word              # in every order
+        insert with-moon
+        insert almost-certain
+        insert seal
+        insert text-pool
+      end
+      rule text-seal-moon13 $moon_pass       # only where two positions are pinned
+        insert moon-is-the-passphrase
+        insert almost-certain
+        insert seal
+        insert text-pool
+        orders devices2-m13
+      end
+    end
+    group wide 0.17                          # at least one word from the wider pool: only where two positions are pinned
+      rule text-wide $moon_word
+        insert with-moon
+        insert almost-certain
+        insert text-pool
+        pick 1-6 odds 1 from @text_wide
+        orders devices2
+      end
+      rule text-wide-moon13 $moon_pass
+        insert moon-is-the-passphrase
+        insert almost-certain
+        insert text-pool
+        pick 1-6 odds 1 from @text_wide
+        orders devices2-m13
+      end
+    end
+    rule text-cipher 0.035                   # the narrow pool with a word of the author's ciphered lines, in every order
+      insert with-moon
+      insert almost-certain
+      pick 1-3 odds 1.5 from @cipher         # day (black DAY number X; TUES.DAY), number, two (sum of TWO NUMBERs)
+      insert text-pool
+    end
+    # The author's sentences are stilted ("PAY FOR THE FUTURE. THIS IS THE FIRST PREDICTION.", "ONLY real BITCOIN"), as
+    # sentences are when they are built around words that had to come in a given order.  Reading: the words of the phrase
+    # that one sentence holds are consecutive in the phrase, in the order of the sentence.  Here the faint line gives
+    # three: future, this, first.  A sentence is then one item (10! orders instead of 12!, 9! with "only real"), and the
+    # other words can come from the whole written surface.  In the narrow pools the same orders come first by `together`.
+    rule sentences 0.03
+      pick all from moon tower food future this first
+      pick 0-1 odds 20 from subject
+      pick 0-1 odds 20 from real
+      pick 0-1 odds 1.5 from only
+      pick 0-1 odds 6 from one
+      pick 0-1 odds 5 from black
+      pick 0-1 odds 3 from order
+      pick 0-2 odds 1.5 from common solution
+      pick 0-5 odds 1 from @written_rest
+      orders sentences
+    end
+    # Latin is one of the author's channels: LUNA (moon) in the capitals of the Amendment, niger (black) in the proverb.
+    # The seal carries three mottos that are not those of the Great Seal: he chose them.  MUNDUS is the last word of the
+    # last one and WORLD is the last word of the title: `world` is written in two languages, as black and moon are.
+    group with-world 0.035
+      rule text-world $moon_word
+        insert with-moon
+        insert almost-certain
+        pick all from world
+        pick 0-2 odds 1 from @latin_rest
+        insert text-pool
+      end
+      rule text-world-moon13 $moon_pass
+        insert moon-is-the-passphrase
+        insert almost-certain
+        pick all from world
+        pick 0-2 odds 1 from @latin_rest
+        insert text-pool
+        orders devices-m13
+      end
+    end
+    group latin 0.02                         # the other words of the mottos and of the proverb, translated, without `world`
+      rule text-latin $moon_word
+        insert with-moon
+        insert almost-certain
+        pick 0 from world
+        pick 1-3 odds 1 from @latin_rest
+        insert text-pool
+      end
+      rule text-latin-moon13 $moon_pass
+        insert moon-is-the-passphrase
+        insert almost-certain
+        pick 0 from world
+        pick 1-3 odds 1 from @latin_rest
+        insert text-pool
+        orders devices-m13
+      end
+    end
+    # The MOON hand (13) is pink, alone among the hands, and the dotted line from Biden's nape to the pedestal - 21 dots,
+    # the number of the hand without a label - is the only other pink thing.  Word number 1321 of the list is `pink`.
+    group pink 0.025
+      rule text-pink $moon_word
+        insert with-moon
+        insert almost-certain
+        pick all from pink
+        insert text-pool
+      end
+      rule text-pink-moon13 $moon_pass
+        insert moon-is-the-passphrase
+        insert almost-certain
+        pick all from pink
+        insert text-pool
+        orders devices-m13
+      end
+    end
+    rule text-runes 0.012                    # the other words of the rune lines; day, number and two are in `text-cipher`
+      insert with-moon
+      insert almost-certain
+      pick 0 from day number two
+      pick 1-2 odds 1 from @runes_rest
+      insert text-pool
+    end
+    # A word the picture writes again and again may stand more than once in the phrase.  THIS is written four times, once
+    # where grammar does not want it (FIND THE SEED PHRASE IN THE THIS PICTURE); black is said in three languages (BLACK,
+    # the rune line, the Latin proverb); moon is the label of a hand and LUNA in the Amendment; one is ONe and the
+    # underlined 1.  The other rules read them as "marked more than once, hence surely in": they may as well be counted
+    # twice.  A phrase of twelve words made by a wallet holds some word twice about once in thirty: that is the share.
+    # A repeated word takes no pin (the planner leaves its position devices out); everything else is as in `text`.
+    # In the author's own English sentences the word after THE is a word of the list five times out of five: THE SEED,
+    # THE THIS, THE BRAVE, THE FUTURE, THE FIRST; and the watermark has a THE that grammar does not want, next to the THIS
+    # that it does not want either.  Reading: THE is the selector.  The five, the three labels, and what follows THE on
+    # the pedestal and in the micro-text.
+    rule text-after-the 0.03
+      insert with-moon
+      pick all from this seed brave future first
+      pick 0-1 odds 20 from subject
+      pick 0-1 odds 20 from real
+      pick 0-4 odds 1 from @after_the
+    end
+    group repeated 0.03
+      rule text-this-twice 0.40
+        insert with-moon
+        pick all from this repeat 2
+        pick 0-1 odds 20 from subject short 2
+        pick 0-1 odds 20 from real short 2
+        insert text-pool
+      end
+      rule text-this-twice-moon13 0.16
+        insert moon-is-the-passphrase
+        pick all from this repeat 2
+        pick 0-1 odds 20 from subject short 2
+        pick 0-1 odds 20 from real short 2
+        insert text-pool
+        orders devices-m13
+      end
+      rule text-black-twice 0.16
+        insert with-moon
+        insert almost-certain
+        pick all from black repeat 2
+        pick 0-1 odds 6 from one
+        pick 0-1 odds 3 from order
+        pick 0-2 odds 2.5 from future first
+        pick 0-1 odds 1.5 from only
+        pick 0-1 odds 2 from solution
+        pick 0-1 odds 1.5 from arrive
+        pick 0-1 odds 1.5 from sign sing
+        pick 0-1 odds 1.5 from problem
+        pick 0-1 odds 1.2 from common
+        pick 0-3 odds 1 from double proof spend
+      end
+      rule text-moon-twice 0.16
+        pick all from tower food
+        pick all from moon repeat 2
+        insert almost-certain
+        insert text-pool
+      end
+      rule text-one-twice 0.12
+        insert with-moon
+        insert almost-certain
+        pick all from one repeat 2
+        pick 0-1 odds 5 from black
+        pick 0-1 odds 3 from order
+        pick 0-2 odds 2.5 from future first
+        pick 0-1 odds 1.5 from only
+        pick 0-1 odds 2 from solution
+        pick 0-1 odds 1.5 from arrive
+        pick 0-1 odds 1.5 from sign sing
+        pick 0-1 odds 1.5 from problem
+        pick 0-1 odds 1.2 from common
+        pick 0-3 odds 1 from double proof spend
+      end
+    end
+  end
+
+  group objects 0.046
+    group narrow-objects 0.44                # the narrow pool, in every order
+      rule objects $moon_word
+        insert with-moon
+        insert almost-certain
+        insert objects-pool
+      end
+      rule objects-moon13 $moon_pass
+        insert moon-is-the-passphrase
+        insert almost-certain
+        insert objects-pool
+        orders devices-m13
+      end
+    end
+    group wide-objects 0.46                  # at least one word from the wider pool: only where two positions are pinned
+      rule objects-wide $moon_word
+        insert with-moon
+        insert almost-certain
+        insert objects-pool
+        insert objects-wide-pool
+        orders devices2
+      end
+      rule objects-wide-moon13 $moon_pass
+        insert moon-is-the-passphrase
+        insert almost-certain
+        insert objects-pool
+        insert objects-wide-pool
+        orders devices2-m13
+      end
+    end
+    group drawn-twice 0.06                   # things drawn twice, like the eye and the pyramid: the red "?" and the hood
+      rule objects-twice $moon_word
+        insert with-moon
+        insert almost-certain
+        insert objects-pool
+        pick 1-2 odds 1 from @drawn_twice
+      end
+      rule objects-twice-moon13 $moon_pass
+        insert moon-is-the-passphrase
+        insert almost-certain
+        insert objects-pool
+        pick 1-2 odds 1 from @drawn_twice
+        orders devices-m13
+      end
+    end
+    group census 0.04                        # names of drawn things nobody had listed: only where two positions are pinned
+      rule objects-census $moon_word
+        insert with-moon
+        insert almost-certain
+        insert objects-pool
+        pick 1-2 odds 1 from @census_objects
+        orders devices2
+      end
+      rule objects-census-moon13 $moon_pass
+        insert moon-is-the-passphrase
+        insert almost-certain
+        insert objects-pool
+        pick 1-2 odds 1 from @census_objects
+        orders devices2-m13
+      end
+    end
+  end
+
+  # "sum of two numbers" on the word indexes: moon = 11|49 and tower = 18|42 both give 60
+  group sum60 0.014
+    rule sum60-hand 0.85                     # the unlabelled hand names a word of the same family
+      pick all from @strong
+      pick 1 from @hour
+      pick 0-1 odds 6 from black
+      pick 0-1 odds 3 from order
+      pick 0-1 odds 3 from eye
+      pick 0-1 odds 3 from pyramid
+      pick 0-1 odds 2 from camera
+      pick 0-1 odds 2 from mask
+      pick 0-1 odds 2 from liberty
+      pick 0-5 odds 1 from first future only time day
+      pick 0-5 odds 1 from @sum60_rest
+      orders devices3
+    end
+    rule sum60-all 0.15                      # the eleven words with sum 60 and a twelfth; needs a hand-built seed
+      pick all from @sum60
+      pick 0-1 odds 150 from @hour
+      pick 0-1 odds 1 from any
+      schemes handmade
+    end
+  end
+
+  # the ORDER is the layout: any reading direction, any words among the located ones
+  group layout 0.022
+    rule layout 0.95
+      pick 4-6 odds 30 from @strong
+      pick 0-1 odds 6 from black
+      pick 0-8 odds 1 from @located_rest
+      orders layout
+    end
+    rule surface24 0.03                      # the 24 written words as a 24-word phrase (no support found; costs nothing)
+      words 24
+      pick all from @surface24
+      orders layout
+    end
+    rule alphabetical 0.02
+      pick 5-6 odds 30 from @strong
+      pick 6-7 odds 1 from @alpha_rest
+      orders listed
+      schemes handmade
+    end
+  end
+
+  # maps published by others, run by them against the prize address only (indexes 0, 1, 10)
+  group published 0.0096
+    rule map2021 0.50
+      pick all from subject camera order mask real day pyramid food this tower
+      pick 2 from any
+      pick 0 from moon
+      orders map2021
+      passes moon13
+    end
+    rule ten-fixed 0.50
+      pick all from subject tower eye pyramid black this food real one order
+      pick 2 from any
+      pick 0 from moon
+      orders devices4-m13
+      passes moon13
+    end
+  end
+
+  group time 0.04                             # the picture as a chronology: three dated scenes, a clock
+    group time-words 0.20
+      rule text-time $moon_word
+        insert with-moon
+        insert almost-certain
+        pick 0 from world
+        pick 1-2 odds 1 from @time_words
+        insert text-pool
+      end
+      rule text-time-moon13 $moon_pass
+        insert moon-is-the-passphrase
+        insert almost-certain
+        pick 0 from world
+        pick 1-2 odds 1 from @time_words
+        insert text-pool
+        orders devices-m13
+      end
+    end
+    group eras 0.30                          # the six strong words and six of the 47 located ones, in layers by date
+      rule eras $moon_word
+        layers 0.40 must @strong @era_seal / @era_1865 / @era_statue / @era_title / @era_gun / @era_needle / @era_moon / @era_flag / @era_strip / @era_plinth / @era_camera / @era_covid / @era_floyd / @era_gold / @era_picture / @era_vote / @era_future   # by the date of the thing
+        layers 0.25 must @strong @era_1865 @era_statue @era_plinth @era_strip @era_covid camera order / @era_floyd flag gun tower food gold / @era_title find seed phrase this picture clock moon eye pyramid / @era_vote @era_future                     # by the event of 2020 the scene stands for
+        layers 0.35 must @strong @era_seal @era_1865 liberty / @era_title @era_gun @era_needle @era_moon @era_flag @era_strip @era_plinth / @era_camera @era_covid @era_floyd @era_gold / @era_picture @era_vote @era_future                     # broad periods: before 1900, the 20th century and Bitcoin, 2020, now and after
+      end
+      rule eras-moon13 $moon_pass
+        passes moon13
+        layers 0.40 must @strong5 @era_seal / @era_1865 / @era_statue / @era_title / @era_gun / @era_needle / @era_flag / @era_strip / @era_plinth / @era_camera / @era_covid / @era_floyd / @era_gold / @era_picture / @era_vote / @era_future
+        layers 0.25 must @strong5 @era_1865 @era_statue @era_plinth @era_strip @era_covid camera order / @era_floyd flag gun tower food gold / @era_title find seed phrase this picture clock eye pyramid / @era_vote @era_future
+        layers 0.35 must @strong5 @era_seal @era_1865 liberty / @era_title @era_gun @era_needle @era_flag @era_strip @era_plinth / @era_camera @era_covid @era_floyd @era_gold / @era_picture @era_vote @era_future
+      end
+    end
+    group date-skeleton 0.35                 # subject 1st, tower 3rd, black 10th, vote 12th; real 2nd, food 4th; the rest open
+      rule skeleton $moon_word                 # moon and this between the 5th and the 9th place, in the order of their dates
+        phrase 6 subject real tower food moon this @known @known @known black @known vote
+        phrase 6 subject real tower food moon @known this @known @known black @known vote
+        phrase 6 subject real tower food moon @known @known this @known black @known vote
+        phrase 6 subject real tower food moon @known @known @known this black @known vote
+        phrase 6 subject real tower food @known moon this @known @known black @known vote
+        phrase 6 subject real tower food @known moon @known this @known black @known vote
+        phrase 6 subject real tower food @known moon @known @known this black @known vote
+        phrase 6 subject real tower food @known @known moon this @known black @known vote
+        phrase 6 subject real tower food @known @known moon @known this black @known vote
+        phrase 6 subject real tower food @known @known @known moon this black @known vote
+        phrase 2 subject @known tower food moon real this @known @known black @known vote     # real dated by Bitcoin (2009)
+        phrase 2 subject @known tower food moon real @known this @known black @known vote     # real dated by Bitcoin (2009)
+        phrase 2 subject @known tower food moon real @known @known this black @known vote     # real dated by Bitcoin (2009)
+        phrase 2 subject @known tower food moon @known real this @known black @known vote     # real dated by Bitcoin (2009)
+        phrase 2 subject @known tower food moon @known real @known this black @known vote     # real dated by Bitcoin (2009)
+        phrase 2 subject @known tower food moon @known @known real this black @known vote     # real dated by Bitcoin (2009)
+        phrase 2 subject @known tower food @known moon real this @known black @known vote     # real dated by Bitcoin (2009)
+        phrase 2 subject @known tower food @known moon real @known this black @known vote     # real dated by Bitcoin (2009)
+        phrase 2 subject @known tower food @known moon @known real this black @known vote     # real dated by Bitcoin (2009)
+        phrase 2 subject @known tower food @known @known moon real this black @known vote     # real dated by Bitcoin (2009)
+      end
+      rule skeleton-moon13 $moon_pass          # moon is the passphrase: five open words, from the located ones
+        passes moon13
+        phrase 1 subject real tower food this @located45 @located45 @located45 @located45 black @located45 vote
+        phrase 1 subject real tower food @located45 this @located45 @located45 @located45 black @located45 vote
+        phrase 1 subject real tower food @located45 @located45 this @located45 @located45 black @located45 vote
+        phrase 1 subject real tower food @located45 @located45 @located45 this @located45 black @located45 vote
+        phrase 1 subject real tower food @located45 @located45 @located45 @located45 this black @located45 vote
+      end
+    end
+    void time-in-a-way-not-listed 0.15
+  end
+  group dial-sectors 0.012                    # twelve hour sectors, twelve places: the word of a sector is the word of its place
+    # a table: for each place the strong word of its sector, or the other words drawn there, or - with what is left -
+    # any other word of the list; the plan runs the choices from the most probable phrase down
+    rule sectors 0.75                          # the sector between 12 and 1 is the first place
+      table top 30000
+        place 1 moon 0.90 / liberty 0.07
+        place 2 tower 0.90 / hand virus flag gold 0.07
+        place 3 mask order find 0.60
+        place 4 this 0.90 / seed welcome phrase picture brave black peace can camera 0.07
+        place 5 food 0.90 / matter more police one end world gun eye 0.07
+        place 6 subject 0.90 / section neither crime party have exist any place pyramid vote 0.07
+        place 7 clock receive agree major 0.45
+        place 8 time 0.12                      # between 7 and 8: no word we know; `time` lies just past the 8
+        place 9 time that 0.45
+        place 10 proof need 0.45
+        place 11 real 0.90 / they only 0.07
+        place 12 first future 0.60
+      end
+    end
+    rule sectors-from-one 0.25                 # ... or the twelfth: the phrase starts between 1 and 2
+      table top 30000
+        place 1 tower 0.90 / hand virus flag gold 0.07
+        place 2 mask order find 0.60
+        place 3 this 0.90 / seed welcome phrase picture brave black peace can camera 0.07
+        place 4 food 0.90 / matter more police one end world gun eye 0.07
+        place 5 subject 0.90 / section neither crime party have exist any place pyramid vote 0.07
+        place 6 clock receive agree major 0.45
+        place 7 time 0.12                      # between 7 and 8: no word we know; `time` lies just past the 8
+        place 8 time that 0.45
+        place 9 proof need 0.45
+        place 10 real 0.90 / they only 0.07
+        place 11 first future 0.60
+        place 12 moon 0.90 / liberty 0.07
+      end
+    end
+  end
+  group free-word 0.02                       # one of the twelve is a word nobody has named: any of the 2048
+    rule layout-free 0.6                       # the six strong words and five located ones in the order of the picture, and one word that is not drawn
+      subsequence 0.6 any 1 with 6 of 1 3 29 13 38 50 moon liberty tower hand virus flag gold mask order find seed welcome this phrase picture brave black peace can camera matter more police one end world gun eye food section neither crime party have exist any place subject pyramid vote clock receive agree major time that proof need they real only first future        # like the hours, clockwise from the 12
+      subsequence 0.2 any 1 with 6 of 13 15 38 22 52 6 future first they hand only real virus liberty gold flag mask need moon proof tower that clock time welcome pyramid eye this phrase seed order find major brave picture agree gun world receive can vote black matter food peace end police more one party neither any camera crime place section have subject exist        # left to right
+      subsequence 0.2 any 1 with 6 of 35 30 24 18 38 44 camera order find mask peace more black virus police seed matter one hand gold end phrase can this picture welcome flag brave world food gun liberty section neither eye tower crime have party exist moon any place subject future clock first pyramid only real vote agree major need proof receive that they time        # top to bottom
+    end
+    rule text-free 0.4                         # the narrow pool of the texts and one word of the list, where four places are pinned
+      insert with-moon
+      insert almost-certain
+      insert text-pool
+      pick 1 from any
+      orders devices4
+    end
+  end
+  group marks-reread 0.02                      # words marked like the strong ones, and the oddities of the picture
+    rule marks-twelve 0.05                    # twelve marked words and no order: an author who knows that twelve words have
+      pick all from moon tower food this subject real problem common solution arrive public   # only 30 million valid
+      pick 1 from sing sign                   # orders marks the words and stops:
+      orders plain                            # six minutes of work
+    end
+    group text-public 0.33                    # publicLy: a capital inside the copied text, like PRObLeM, COMMON SOLUTION, arriVED
+      rule text-public $moon_word
+        insert with-moon
+        insert almost-certain
+        pick all from public
+        insert text-pool
+      end
+      rule text-public-moon13 $moon_pass
+        insert moon-is-the-passphrase
+        insert almost-certain
+        pick all from public
+        insert text-pool
+        orders devices-m13
+      end
+    end
+    group text-can 0.24                       # "I can't": the only small letters beside the capitals of BREATHE
+      rule text-can $moon_word
+        insert with-moon
+        insert almost-certain
+        pick all from can
+        insert text-pool
+      end
+      rule text-can-moon13 $moon_pass
+        insert moon-is-the-passphrase
+        insert almost-certain
+        pick all from can
+        insert text-pool
+        orders devices-m13
+      end
+    end
+    group text-oddities 0.38                  # a word that names an oddity
+      rule text-oddities $moon_word
+        insert with-moon
+        insert almost-certain
+        pick 1-2 odds 1 from @oddities
+        insert text-pool
+      end
+      rule text-oddities-moon13 $moon_pass
+        insert moon-is-the-passphrase
+        insert almost-certain
+        pick 1-2 odds 1 from @oddities
+        insert text-pool
+        orders devices-m13
+      end
+    end
+  end
+  void a-rule-nobody-has-named 0.7114
+end
+
+# =====================================================================================================================
+# 2. TWELVE WORDS HIDDEN ONE BY ONE, as it came; we recognise five or six.  Each word has its own odds.  This cannot
+#    be searched: six words out of a hundred candidates in any order.  Only the corner where at least four positions
+#    are pinned at once belongs to the reading, and the planner takes of it what is worth the time.
+group hidden-one-by-one 0.50
+  rule mixture $moon_word
+    orders devices4
+    pick all from moon
+    insert mixture-pool
+  end
+  rule mixture-moon13 $moon_pass             # moon is the passphrase, not a word
+    pick 0 from moon
+    insert mixture-pool
+    passes moon13
+    orders devices4-m13
+  end
+end
+
+# =====================================================================================================================
+# 3. OUTSIDE: not 12 words (the sums 13 and 21 on the dial exceed 12), a word used twice, a non-standard derivation,
+#    a phrase that cannot be read off the picture at all.
+# low-entropy phrases (test vectors, repeated words, small numbers, weak generators ...): a group of its own, written by
+# make_low_entropy.py.  Its share (0.001) is an estimate: coins on such phrases are usually taken within minutes.
+include "../low-entropy/low-entropy.inc"
+
+# =====================================================================================================================
+# 4. A SHORT PHRASE.  BIP39 as the standard has it is 12 to 24 words, but tools (Ian Coleman's page, some libraries) make
+#    and take phrases of 3, 6 and 9 words.  The dial has exactly three hands: TOWER, MOON and one whose only caption is
+#    "sum of two numbers"; and after six years six words are all anybody is sure of.  A phrase of three words is 32 bits:
+#    all of them are 4.3e9 seeds, a night's work for every path.  [estimate] 0.4%, taken from the share of what lies
+#    outside: tower and moon with any third word, and the six strong words in every order, were tried in November 2026 with
+#    no passphrase on the usual paths against the prize address, without a hit; here they get the other
+#    passphrases, paths and addresses.
+group short-phrase 0.004
+  rule three-hands 0.10                      # the three hands are the three words
+    words 3
+    pick all from tower moon
+    pick 1 from any
+    orders plain
+  end
+  rule three-words 0.35                      # any three words
+    words 3
+    pick 3 from any
+    orders plain
+  end
+  rule six-words 0.15                        # the six we know, or five of them and one more
+    words 6
+    pick 5-6 odds 30 from @strong
+    pick 0-1 odds 5 from black one order eye pyramid future first only seed world
+    pick 0-1 odds 1 from any
+    orders plain
+  end
+  rule nine-words 0.40                       # the six and three of the next
+    words 9
+    pick all from @strong
+    pick 3 odds 1 from black one order eye pyramid camera mask liberty future first only seed world brave day vote police
+    orders plain
+  end
+end
+
+void outside-every-standard-scheme 0.246

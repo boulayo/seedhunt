@@ -1,0 +1,24 @@
+# Changelog
+
+The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow
+[Semantic Versioning](https://semver.org/). A version that changes the names of the units of a search, and so what a
+journal keeps, says so here.
+
+## [1.0.0] - 2026-12-16
+
+First public release.
+
+- A model language for what is known or believed about a seed phrase: sets of words with odds, patterns, orders with
+  beliefs, words hidden in a text, layers, a belief for every place, lists in files, weak generators.
+- A planner that cuts a model into units, orders them by probability per second, and tells the cost and the coverage
+  before anything runs.
+- BIP39 in nine languages, Electrum 2 and 1.x seeds, brain wallets; passphrases in any alphabet, hashed as the wallet
+  would.
+- Bitcoin addresses of every kind, Litecoin, Dogecoin, Ethereum, public keys, extended public keys, multisig; any
+  number of targets at once.
+- PBKDF2 on the processor (AVX-512, AVX2) and on graphics cards (OpenCL, CUDA), with a tuning that measures the
+  machine; BIP32 and addresses on eight lanes with AVX-512 IFMA.
+- A journal that survives a crash, a search that can be split among machines, and checks of every fast path against
+  reference vectors before and during a search.
+- Twelve recipes and three campaigns: the "BLM 0.2 BTC" picture puzzle, "Securing Wealth in Poetry", and phrases of
+  low entropy.

@@ -1,0 +1,14 @@
+# The twelve words are known, their order is not: 12! = 479 million orders, of which one in sixteen is a valid phrase.
+# Thirty million seeds: three minutes with a graphics card, an hour on four cores.
+#
+#   seedhunt plan known-words-unknown-order      says so before anything runs
+#
+# Three targets, one for each kind of address the wallet may have shown: they are compared at once, at no extra cost.
+
+target 1HQ3rb7nyLPrjnuW85MUknPekwkn7poAUm
+target 3FEQ7b7rMMRK3VmP778dUJCeQjBcQ4arXZ
+target bc1qg0azlj4w2lrq8jssrrz6eprt2fe7f7edm4vpd5
+
+rule mine
+  pick all from army carry claim crunch defense echo garbage jealous make media true van
+end
