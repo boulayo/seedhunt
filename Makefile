@@ -10,7 +10,8 @@ ARCH     = -mbmi2 -madx
 # src/ecmul8.c is the only file built for AVX-512 IFMA; it runs only on a CPU that has it
 IFMA     = -mavx512f -mavx512dq -mavx512vl -mavx512bw -mavx512ifma
 INC      = -Isrc -Ilib/pzcore
-SRC      = src/main.c src/run.c src/model.c src/gpu.c src/core.c src/hash16.c src/weakgen.c src/sha512.c src/unicode.c src/ui.c \
+SRC      = src/main.c src/run.c src/model.c src/pattern.c src/plan.c src/enumerate.c src/gpu.c src/core.c src/hash16.c \
+           src/weakgen.c src/sha512.c src/unicode.c src/ui.c \
            lib/pzcore/address.c lib/pzcore/cpu.c lib/pzcore/ec.c lib/pzcore/fe.c lib/pzcore/hash.c lib/pzcore/u256.c
 HDR      = $(wildcard src/*.h lib/pzcore/*.h lib/pzcore/pzcore/*.h lib/pzcore/pzcore/impl/*.h lib/pzcore/pzcore/impl/*.inc)
 MINGW   ?= x86_64-w64-mingw32-gcc

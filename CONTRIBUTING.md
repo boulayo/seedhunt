@@ -20,7 +20,10 @@ For anything larger than a small fix, open an issue first so we can agree on the
 | path | what is in it |
 |---|---|
 | `src/main.c` | the commands and their options |
-| `src/model.c` | the model language: the parser, the units, the planner |
+| `src/model.c` | reading a model file: lines, blocks, the tree of groups and rules, the defaults |
+| `src/pattern.c` | rules made of patterns (`phrase`, `subsequence`, `layers`, `generator`, `require`, `table`) |
+| `src/plan.c` | the units: their probability, cost and id, the order of the plan, `where` |
+| `src/enumerate.c` | the phrases of a unit, from a given rank on |
 | `src/run.c` | the search: workers, journal, checkpoints, the FOUND file |
 | `src/core.c` | from a phrase to its addresses: checksums, seeds, BIP32; the reference route and the fast ones |
 | `src/sha512.c`, `src/hash16.c`, `src/ecmul8.c` | the vector routines: PBKDF2 on 4 and 8 lanes, hash160 on 16, k*G on 8 |
