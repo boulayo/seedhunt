@@ -578,7 +578,7 @@ void elsewhere 1
     rc1, out1, _ = run("plan", "bip39-cpu.model", "--tune", "t.tune", cwd=tmp)
     rc2, out2, _ = run("plan", "bip39-cpu.model", "--tune", "t.tune", "--rate", "1234", "--threads", "2", cwd=tmp)
     rc3, out3, _ = run("plan", "bip39-cpu.model", "--tune", "none", cwd=tmp)
-    used = f"at {kv.get('rate')} seeds/s on {kv.get('threads')} threads"
+    used = f"at {kv.get('rate')} seeds/s on {kv.get('threads')} thread" + ("" if kv.get("threads") == "1" else "s")
     check("tune: plan takes speed and threads from the saved tuning; the command line comes first; --tune none ignores it",
           rc1 == 0 and "tuning from t.tune" in out1 and used in out1 and "at 1234 seeds/s on 2 threads" in out2 and "at 75000 seeds/s" in out3 and "tuning from" not in out3,
           (out1[:300], used))
