@@ -3,6 +3,3 @@ contact_links:
   - name: How do I write a model?
     url: https://github.com/boulayo/seedhunt/blob/main/docs/LANGUAGE.md
     about: The language of the models, with examples; the recipes in examples/ cover the common cases.
-  - name: A security problem
-    url: https://github.com/boulayo/seedhunt/security/advisories/new
-    about: Report it privately, not in a public issue (see SECURITY.md).

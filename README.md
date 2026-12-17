@@ -1,5 +1,7 @@
 # seedhunt
 
+[![CI](https://github.com/boulayo/seedhunt/actions/workflows/ci.yml/badge.svg)](https://github.com/boulayo/seedhunt/actions/workflows/ci.yml)
+
 **seedhunt finds the seed phrase behind an address when part of it is known, or only guessed.** You write what you
 know and what you believe in a small text file, the *model*; seedhunt turns it into a plan that tries the most
 probable phrases first, tells you beforehand how long that takes and how much it covers, and searches on the
@@ -156,7 +158,7 @@ of the guides. [CONTRIBUTING.md](CONTRIBUTING.md) says how the code is laid out.
 seedhunt is meant for wallets that are yours, for public puzzles whose author invites everybody to search, and for
 research on weak phrases. Do not use it against wallets that are not yours. A phrase or a key it finds is written
 only to `FOUND.txt` on your machine: keep that file private. The author takes no responsibility for how the program
-is used. A security problem is reported privately: see [SECURITY.md](SECURITY.md).
+is used.
 
 ## Support the project
 

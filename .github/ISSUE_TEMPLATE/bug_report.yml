@@ -6,7 +6,6 @@ body:
       value: |
         **Never paste a seed phrase, a private key, a passphrase, a journal of your own search or a model with your
         own words.** To show the problem, use the example phrase of the recipes or words made up for it.
-        A security problem goes to the [private form](https://github.com/boulayo/seedhunt/security/advisories/new).
   - type: input
     id: version
     attributes:
