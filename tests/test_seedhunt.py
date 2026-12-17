@@ -678,12 +678,14 @@ void elsewhere 1
     check("run: units done ahead of the cursor count from the start, as much as `status` says",
           rcs3 == 0 and rcm3 == 0 and 0 < pct(outs3) < 100 and got is not None and abs(float(got.group(1)) - pct(outs3)) < 0.1,
           (pct(outs3) if rcs3 == 0 else outs3[-200:], outm3[-400:]))
+    # a unit goes to the part its id names, and the ids follow the random phrase of the test: with few units all may fall in
+    # one part, so the test asks only that the parts add up to the whole search (three full parts would be three times it)
     parts = [run("run", "nohit.model", "--gpu", "off", "--journal", f"s{i}.journal", "--shard", f"{i}/3", "--tune", "none", cwd=tmp) for i in (1, 2, 3)]
     rcm, outm, errm = run("merge", "merged.journal", "s1.journal", "s2.journal", "s3.journal", cwd=tmp)
     rcd, outd, _ = run("run", "nohit.model", "--gpu", "off", "--journal", "merged.journal", "--tune", "none", cwd=tmp)
     rcd2, outd2, _ = run("run", "nohit.model", "--gpu", "off", "--journal", "s1.journal", "--tune", "none", cwd=tmp)
     check("shards: three parts of a search derive every seed once between them; their merged journal leaves nothing to do, one part alone does",
-          all(q[0] == 0 for q in parts) and sum(seeds(q[1]) for q in parts) == full and sum(seeds(q[1]) > 0 for q in parts) >= 2 and rcm == 0
+          all(q[0] == 0 for q in parts) and sum(seeds(q[1]) for q in parts) == full and rcm == 0
           and rcd == 0 and seeds(outd) == 0 and seeds(outd2) > 0, ([seeds(q[1]) for q in parts], full, outm, errm))
     wide = "plan core m/44'/0'/0'/0/0-2 m/0'/0/0-1"
     split = ("plan core m/44'/0'/0'/0/0-2\nearlier core m/44'/0'/0'/0/0-2 m/0'/0/0-1\nplan alt m/0'/0/0-1\nearlier alt m/44'/0'/0'/0/0-2 m/0'/0/0-1\n"
