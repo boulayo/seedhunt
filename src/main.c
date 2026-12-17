@@ -16,6 +16,7 @@
 #include <math.h>
 #include <time.h>
 #include <sys/stat.h>
+#include <dirent.h>
 #ifdef _WIN32
 #include <windows.h>
 #include <shellapi.h>
@@ -271,6 +272,35 @@ static const char *find_model(const char *name)
                 if (r || d || e) fprintf(g_notes, "model: %s\n", out);
                 return out;
             }
+    /* Not found: name the campaigns that are there, from the first of the three folders campaigns/ that has any. */
+    for (int r = 0; r < 3; r++) {
+        char dir[1120], list[24][130];
+        int n = 0;
+        snprintf(dir, sizeof dir, "%scampaigns/", root[r]);
+        DIR *top = opendir(dir);
+        if (!top) continue;
+        for (struct dirent *c; (c = readdir(top)); ) {
+            char sub[1400];
+            snprintf(sub, sizeof sub, "%s%s", dir, c->d_name);
+            DIR *in = c->d_name[0] == '.' ? NULL : opendir(sub);
+            if (!in) continue;
+            for (struct dirent *f; n < 24 && (f = readdir(in)); ) {
+                int k = (int)strlen(f->d_name) - 6;
+                if (k <= 0 || strcmp(f->d_name + k, ".model")) continue;
+                f->d_name[k] = 0;
+                if (!strcmp(f->d_name, c->d_name)) snprintf(list[n++], sizeof list[0], "%.60s", c->d_name);
+                else snprintf(list[n++], sizeof list[0], "%.60s/%.60s", c->d_name, f->d_name);
+            }
+            closedir(in);
+        }
+        closedir(top);
+        if (!n) continue;
+        qsort(list, (size_t)n, sizeof list[0], (int (*)(const void *, const void *))strcmp);
+        fprintf(stderr, "no model %s here, in campaigns/ or in examples/; the campaigns:", name);
+        for (int i = 0; i < n; i++) fprintf(stderr, "%s %s", i ? "," : "", list[i]);
+        fprintf(stderr, "\n");
+        break;
+    }
     return name;
 }
 

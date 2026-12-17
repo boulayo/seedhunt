@@ -441,9 +441,11 @@ end
         pathlib.Path(tmp, folder).mkdir(parents=True)
         pathlib.Path(tmp, folder, name + ".model").write_text(enum_text, encoding="utf-8")
     named = [run("plan", name, cwd=tmp) for name in ("enum", "inner", "recipe", "no-such-model")]
-    check("a model is found by its bare name: in the folder, among the campaigns (a folder of its name), among the examples",
+    check("a model is found by its bare name: in the folder, among the campaigns (a folder of its name), among the examples;"
+          " a name that is nowhere is told with the campaigns that are there",
           [r[0] for r in named] == [0, 0, 0, 1] and "model: enum.model" in named[0][1] and "inner.model" in named[1][1].replace("\\", "/")
-          and "examples/recipe.model" in named[2][1].replace("\\", "/"), [(r[0], r[1][:100], r[2][:100]) for r in named])
+          and "examples/recipe.model" in named[2][1].replace("\\", "/") and "no model no-such-model here" in named[3][2]
+          and "the campaigns: inner\n" in named[3][2], [(r[0], r[1][:100], r[2][:200]) for r in named])
     pathlib.Path(tmp, "twice.model").write_text(enum_text.replace("rule r 1\n", "rule r 1\n", 1) + enum_text.split("use schemes s\n")[1].replace("rule r 1", "rule again 1"), encoding="utf-8")
     rco, outo, _ = run("overlap", "twice.model", "--samples", "200", "--horizon", "1e9", cwd=tmp)
     rco1, outo1, _ = run("overlap", "enum.model", "--samples", "200", "--horizon", "1e9", cwd=tmp)
