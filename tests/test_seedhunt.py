@@ -1112,7 +1112,7 @@ end
     gate = re.compile(r"\bsh_ecmul8(_init|_available)?\s*\(")
     stray = sorted(n for n, t in srcs.items() if n not in ("core.c", "ecmul8.c") and gate.search(t))
     core_c = srcs["core.c"]
-    asked, entered = core_c.find("g_ec8_cpu = pz_cpu_has_ifma()"), core_c.find("sh_ecmul8_init(")
+    asked, entered = core_c.find("g_ec8_cpu = sh_cpu_has_ifma()"), core_c.find("sh_ecmul8_init(")
     check("AVX-512 file: the CPU is asked before any of its functions is called, and only core.c calls them",
           not stray and 0 <= asked < entered and "g_ec8_cpu && sh_ecmul8_init(" in core_c and "g_ec8_cpu && sh_ecmul8_available()" in core_c,
           (stray, asked, entered))

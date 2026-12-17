@@ -3,8 +3,8 @@
 /* hash16.c - see hash16.h.  The functions that use AVX-512 carry a target attribute, so the file needs no build flags
  * of its own; they run only when the CPU has the instructions. */
 #include "hash16.h"
-#include <pzcore/defs.h>
-#include <pzcore/impl/hash_tables.h>
+#include "crypto/defs.h"
+#include "crypto/hash_tables.h"
 #include <string.h>
 
 #if defined(__x86_64__)
@@ -41,7 +41,7 @@ I512 void sha256_block(v16 st[8], v16 w[16])
             wi = add(add(w[i & 15], s0), add(w[(i + 9) & 15], s1));
             w[i & 15] = wi;
         }
-        v16 t1 = add(add(add(h, xor3(ROR(e, 6), ROR(e, 11), ROR(e, 25))), add(_mm512_ternarylogic_epi32(e, f, g, 0xCA), wi)), set1(pz_sha256_k[i]));
+        v16 t1 = add(add(add(h, xor3(ROR(e, 6), ROR(e, 11), ROR(e, 25))), add(_mm512_ternarylogic_epi32(e, f, g, 0xCA), wi)), set1(sh_sha256_k[i]));
         v16 t2 = add(xor3(ROR(a, 2), ROR(a, 13), ROR(a, 22)), _mm512_ternarylogic_epi32(a, b, c, 0xE8));
         h = g; g = f; f = e; e = add(d, t1); d = c; c = b; b = a; a = add(t1, t2);
     }
@@ -73,9 +73,9 @@ I512 void ripemd160_32(v16 m[16], v16 out[5])
 #pragma GCC unroll 80
     for (int j = 0; j < 80; j++) {
         const int rd = j / 16;
-        v16 t = add(_mm512_rolv_epi32(add(add(a, rmd_f(rd, b, c, d)), add(m[pz_rmd_rl[j]], set1(pz_rmd_kl[rd]))), set1(pz_rmd_sl[j])), e);
+        v16 t = add(_mm512_rolv_epi32(add(add(a, rmd_f(rd, b, c, d)), add(m[sh_rmd_rl[j]], set1(sh_rmd_kl[rd]))), set1(sh_rmd_sl[j])), e);
         a = e; e = d; d = _mm512_rol_epi32(c, 10); c = b; b = t;
-        t = add(_mm512_rolv_epi32(add(add(a2, rmd_f(4 - rd, b2, c2, d2)), add(m[pz_rmd_rr[j]], set1(pz_rmd_kr[rd]))), set1(pz_rmd_sr[j])), e2);
+        t = add(_mm512_rolv_epi32(add(add(a2, rmd_f(4 - rd, b2, c2, d2)), add(m[sh_rmd_rr[j]], set1(sh_rmd_kr[rd]))), set1(sh_rmd_sr[j])), e2);
         a2 = e2; e2 = d2; d2 = _mm512_rol_epi32(c2, 10); c2 = b2; b2 = t;
     }
     out[0] = add(set1(h1), add(c, d2));
@@ -102,7 +102,7 @@ F512 void sh_hash160_x16(const uint8_t *msg, size_t stride, size_t len, uint8_t 
     }
     const v16 swap = _mm512_broadcast_i32x4(_mm_setr_epi8(3, 2, 1, 0, 7, 6, 5, 4, 11, 10, 9, 8, 15, 14, 13, 12));
     v16 st[8], w[16], r[5];
-    for (int i = 0; i < 8; i++) st[i] = set1(pz_sha256_h0[i]);
+    for (int i = 0; i < 8; i++) st[i] = set1(sh_sha256_h0[i]);
     for (int k = 0; k < nblk; k++) {
         for (int i = 0; i < 16; i++) w[i] = _mm512_shuffle_epi8(_mm512_loadu_si512((const void *)W[k][i]), swap);
         sha256_block(st, w);

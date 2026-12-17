@@ -11,8 +11,8 @@
  * journal.  The journal names units by a hash of their content, so a model with other weights (another order of the
  * same units) keeps its progress. */
 #include "run.h"
-#include <pzcore/address.h>
-#include <pzcore/hash.h>
+#include "crypto/address.h"
+#include "crypto/hash.h"
 #include <pthread.h>
 #include <signal.h>
 #include <stdatomic.h>
@@ -194,8 +194,8 @@ bool sh_check_phrase(FILE *out, int scheme, const char *text, const char *pass, 
     bool hit = false;
     sh_plan one = { .node = { { -1, 0, true, true } }, .n = 1, .nkeys = 1 };
     if (scheme == SH_BRAIN) {                                /* the key is the SHA-256 of the text: one "address", no path */
-        pz_sha256((const uint8_t *)text, strlen(text), priv[0]);
-        for (int i = 1; i < rounds; i++) pz_sha256(priv[0], 32, priv[0]);
+        sh_sha256((const uint8_t *)text, strlen(text), priv[0]);
+        for (int i = 1; i < rounds; i++) sh_sha256(priv[0], 32, priv[0]);
         sh_direct_reference(priv[0], h[0]);
         pl = &one;
     } else if (scheme == SH_ELECTRUM1) {
@@ -213,11 +213,11 @@ bool sh_check_phrase(FILE *out, int scheme, const char *text, const char *pass, 
         char path[160], a[4][80], tr[80], eth[48], ms[3][80];
         uint8_t raw[21];
         sh_plan_path(pl, i, path, sizeof path);
-        pz_hash160_to_address(h[i][SH_FORM_COMP], a[0], sizeof a[0]);
-        pz_hash160_to_address(h[i][SH_FORM_UNCOMP], a[3], sizeof a[3]);
+        sh_hash160_to_address(h[i][SH_FORM_COMP], a[0], sizeof a[0]);
+        sh_hash160_to_address(h[i][SH_FORM_UNCOMP], a[3], sizeof a[3]);
         raw[0] = 0x05; memcpy(raw + 1, h[i][SH_FORM_P2SH], 20);
-        pz_base58check_encode(raw, 21, a[1], sizeof a[1]);
-        pz_hash160_to_segwit_address("bc", h[i][SH_FORM_COMP], a[2], sizeof a[2]);
+        sh_base58check_encode(raw, 21, a[1], sizeof a[1]);
+        sh_hash160_to_segwit_address("bc", h[i][SH_FORM_COMP], a[2], sizeof a[2]);
         sh_form_text(SH_FORM_TAPROOT, h[i][SH_FORM_TAPROOT], tr, sizeof tr);
         sh_form_text(SH_FORM_ETH, h[i][SH_FORM_ETH], eth, sizeof eth);
         bool ms_here = tg && tg->ms_m && h[i][SH_FORM_MS_P2WSH][0] | h[i][SH_FORM_MS_P2WSH][1] | h[i][SH_FORM_MS_P2WSH][2];
@@ -254,8 +254,8 @@ static void report_hit(run *r, const chunk *c, int item, const sh_hit *hit)
     uint8_t seed[64];
     if (scheme == SH_BRAIN) {                               /* second route: the hash again, an affine point, byte-oriented hashes */
         int rounds = r->m->schemes[rule->schemes].s[u->sch].rounds;
-        pz_sha256((const uint8_t *)text, strlen(text), priv[0]);
-        for (int i = 1; i < rounds; i++) pz_sha256(priv[0], 32, priv[0]);
+        sh_sha256((const uint8_t *)text, strlen(text), priv[0]);
+        for (int i = 1; i < rounds; i++) sh_sha256(priv[0], 32, priv[0]);
         sh_direct_reference(priv[0], h[0]);
         if (rounds > 1) snprintf(path, sizeof path, "none: SHA-256 of the phrase, %d times, is the private key", rounds);
         else snprintf(path, sizeof path, "none: SHA-256 of the phrase is the private key");
@@ -274,7 +274,7 @@ static void report_hit(run *r, const chunk *c, int item, const sh_hit *hit)
                      && !memcmp(h[hit->node][hit->form], r->m->targets.prog[hit->target], (size_t)sh_form_len(hit->form)) && !memcmp(priv[hit->node], hit->priv, 32);
     sh_show(shown, sizeof shown, (const uint8_t *)pass, passlen);         /* as a model file writes it, and byte by byte */
     for (size_t i = 0; i < passlen && i < 140; i++) sprintf(hex + 2 * i, "%02x", (uint8_t)pass[i]);
-    pz_privkey_to_wif(hit->priv, hit->compressed, wif, sizeof wif);
+    sh_privkey_to_wif(hit->priv, hit->compressed, wif, sizeof wif);
     for (int i = 0; i < 32; i++) sprintf(khex + 2 * i, "%02x", hit->priv[i]);      /* a WIF is Bitcoin's form: other coins take the number */
     static const char *const formname[SH_NFORMS] = { "compressed public key", "uncompressed public key", "segwit in P2SH", "Taproot, BIP 86: the key before its tweak",
                                                      "Ethereum", "multisig in P2SH", "multisig in P2WSH", "multisig in P2WSH inside P2SH" };
@@ -381,8 +381,8 @@ static void add_item(worker *w, const sh_phrase *p)
     size_t len = sh_phrase_text(p, text);
     if (w->scheme == SH_BRAIN) {                             /* the key itself: SHA-256 of the text, `rounds` times */
         uint8_t *k = (uint8_t *)c->seed[c->n];
-        pz_sha256((const uint8_t *)text, len, k);
-        for (int i = 1; i < w->rounds; i++) pz_sha256(k, 32, k);
+        sh_sha256((const uint8_t *)text, len, k);
+        for (int i = 1; i < w->rounds; i++) sh_sha256(k, 32, k);
     } else if (w->scheme == SH_ELECTRUM1) sh_electrum1_secexp(p, (uint8_t *)c->seed[c->n]);    /* the stretched secret: the costly part */
     else sh_pbkdf2_prepare(&c->prep[c->n], (const uint8_t *)text, len, sh_salt_prefix(w->scheme), w->pass, w->passlen);
     c->ph[c->n] = *p; c->unit[c->n] = (uint32_t)w->ui; c->var[c->n] = w->var;
@@ -1080,7 +1080,7 @@ int sh_run(const sh_run_opts *o)
         memcpy(b, o->us->key, 32);
         uint32_t sh[2] = { o->shard_n, o->shard_i };
         memcpy(b + 32, sh, 8);
-        pz_sha256(b, sizeof b, r->plankey);
+        sh_sha256(b, sizeof b, r->plankey);
         r->has_key = true;
     }
     if (o->found_path) {                                    /* a hit must have where to go, and one of an earlier run is not to be missed */

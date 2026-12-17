@@ -4,7 +4,7 @@
  * (the key of the journal), the order of the plan, `where`, and the description of a unit. */
 #include "model_private.h"
 #include "weakgen.h"
-#include <pzcore/hash.h>
+#include "crypto/hash.h"
 #include <math.h>
 
 /* ---------- frames of a `free` order: the switches that hold, exactly ---------- */
@@ -113,7 +113,7 @@ static const sh_model *g_tdig_of;
 static void targets_digests(const sh_model *m)
 {
     if (g_tdig_of == m) return;
-    pz_sha256((const uint8_t *)m->targets.h160, (size_t)m->targets.n * 20, g_tdig);
+    sh_sha256((const uint8_t *)m->targets.h160, (size_t)m->targets.n * 20, g_tdig);
     sha_stream h;
     ss_init(&h);
     g_text = false;
@@ -148,7 +148,7 @@ static const uint8_t *rule_digest(const sh_model *m, int ri)
                 memcpy(b + n, t, 8); n += 8;
                 memcpy(b + n, r->req[q].text, t[1]); n += t[1];
             }
-            pz_sha256(b, n, dig[i]);
+            sh_sha256(b, n, dig[i]);
             free(b);
         }
         of = m;
@@ -219,7 +219,7 @@ static void unit_id_for(const sh_model *m, const sh_unit *u, const sh_plan *plan
         for (int c = 0; c < o->nchain; c++) { PUT32(0xC4A1); PUT(o->chain[c].w, (size_t)o->chain[c].n * 2); }
     }
     uint8_t h[32];
-    pz_sha256(b, n, h);
+    sh_sha256(b, n, h);
     memcpy(out, h, 16);
     free(b);
 }
@@ -345,7 +345,7 @@ static void merge_alike(const sh_passes *ps, int scheme, double *w)
     bool *seen = calloc((size_t)ps->n, sizeof *seen);
     for (int i = 0; i < ps->n; i++) {
         if (ps->p[i].len < 0 || ps->p[i].gen) seen[i] = true;
-        else pz_sha256(form, sh_pass_hashed(scheme, (const uint8_t *)ps->p[i].text, (size_t)ps->p[i].len, form), h[i]);
+        else sh_sha256(form, sh_pass_hashed(scheme, (const uint8_t *)ps->p[i].text, (size_t)ps->p[i].len, form), h[i]);
     }
     for (int i = 0; i < ps->n; i++) {
         if (seen[i]) continue;
@@ -587,7 +587,7 @@ static void require_share(rctx *x, int ri, const uint8_t *k, double *fv, double 
         size_t cap = x->rq_cap ? x->rq_cap * 2 : 1024;
         struct rqent *t = calloc(cap, sizeof *t);
         for (size_t i = 0; i < x->rq_cap; i++) if (x->rq[i].used) {
-            uint8_t h[32]; pz_sha256(x->rq[i].k, SH_MAXCLASS, h);
+            uint8_t h[32]; sh_sha256(x->rq[i].k, SH_MAXCLASS, h);
             size_t j; memcpy(&j, h, sizeof j); j &= cap - 1;
             while (t[j].used) j = (j + 1) & (cap - 1);
             t[j] = x->rq[i];
@@ -595,7 +595,7 @@ static void require_share(rctx *x, int ri, const uint8_t *k, double *fv, double 
         free(x->rq); x->rq = t; x->rq_cap = cap;
     }
     uint8_t h[32];
-    pz_sha256(k, SH_MAXCLASS, h);
+    sh_sha256(k, SH_MAXCLASS, h);
     size_t j; memcpy(&j, h, sizeof j); j &= x->rq_cap - 1;
     while (x->rq[j].used && memcmp(x->rq[j].k, k, SH_MAXCLASS)) j = (j + 1) & (x->rq_cap - 1);
     if (!x->rq[j].used) {
@@ -932,8 +932,8 @@ bool sh_units_build(sh_units *us, const sh_model *m, const sh_costs *c, double m
         uint64_t capv = (uint64_t)cap, nn = (uint64_t)us->n;
         memcpy(key + n, &capv, 8); n += 8; memcpy(key + n, &nn, 8); n += 8;
         const char stamp[] = __DATE__ " " __TIME__;
-        pz_sha256((const uint8_t *)stamp, sizeof stamp, key + n); n += 32;
-        pz_sha256(key, n, us->key);
+        sh_sha256((const uint8_t *)stamp, sizeof stamp, key + n); n += 32;
+        sh_sha256(key, n, us->key);
     }
     return true;
 }

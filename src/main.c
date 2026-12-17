@@ -6,9 +6,9 @@
 #include "ecmul8.h"
 #include "weakgen.h"
 #include "ui.h"
-#include <pzcore/address.h>
-#include <pzcore/hash.h>
-#include <pzcore/ec.h>
+#include "crypto/address.h"
+#include "crypto/hash.h"
+#include "crypto/ec.h"
 #include <pthread.h>
 #include <ctype.h>
 #include <stdlib.h>
@@ -465,7 +465,7 @@ static bool selftest_en(sh_gpu *gpu, bool verbose)
         int before = bad;
         for (int i = 0; i < 2; i++) {
             sh_targets_add(&tg, addr[i]);
-            pz_sha256((const uint8_t *)text[i], strlen(text[i]), keys[i]);
+            sh_sha256((const uint8_t *)text[i], strlen(text[i]), keys[i]);
             sh_direct_reference(keys[i], h);
             if (memcmp(h[SH_FORM_UNCOMP], tg.h160[i], 20)) bad++;
         }

@@ -4,7 +4,7 @@
  * schemes, plan, list), the tree of groups and rules and what a model leaves out.  Rules made of patterns are read
  * in pattern.c; the units are made in plan.c and their phrases in enumerate.c.  The language: docs/LANGUAGE.md. */
 #include "model_private.h"
-#include <pzcore/hash.h>
+#include "crypto/hash.h"
 #include <math.h>
 #include <ctype.h>
 #include <stdarg.h>
@@ -56,7 +56,7 @@ static void ss_block(sha_stream *h)
 {
     uint32_t w[16];
     for (int i = 0; i < 16; i++) w[i] = (uint32_t)h->buf[4 * i] << 24 | (uint32_t)h->buf[4 * i + 1] << 16 | (uint32_t)h->buf[4 * i + 2] << 8 | h->buf[4 * i + 3];
-    pz_sha256_compress(h->st, w);
+    sh_sha256_compress(h->st, w);
     h->n = 0;
 }
 void ss_add(sha_stream *h, const uint8_t *d, size_t n)
@@ -87,7 +87,7 @@ FILE *mopen(sh_model *m, const char *path)
     while ((n = fread(buf, 1, sizeof buf, f)) > 0) ss_add(&h, buf, n);
     memcpy(d, m->source, 32);
     ss_end(&h, d + 32);
-    pz_sha256(d, 64, m->source);
+    sh_sha256(d, 64, m->source);
     rewind(f);
     if (fread(buf, 1, 3, f) != 3 || memcmp(buf, "\xEF\xBB\xBF", 3)) rewind(f);     /* a byte-order mark (Notepad, PowerShell) is not text */
     return f;
@@ -629,7 +629,7 @@ static bool parse_mask(parser *p, const char *spec, sh_passgen *g)
         s += used;
     }
     if (!g->npos) return fail(p, "mask: empty");
-    pz_sha256((const uint8_t *)spec, strlen(spec), g->digest);
+    sh_sha256((const uint8_t *)spec, strlen(spec), g->digest);
     return true;
 }
 

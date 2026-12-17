@@ -5,7 +5,7 @@
  * rank, and whether a phrase belongs to it. */
 #include "model_private.h"
 #include "weakgen.h"
-#include <pzcore/hash.h>
+#include "crypto/hash.h"
 #include <math.h>
 
 /* ---------- patterns ---------- */
@@ -16,7 +16,7 @@ void entropy_phrase(const uint8_t *ent, int nbytes, sh_phrase *p)
     uint8_t b[36] = {0}, h[32];
     if (nbytes < 16 || nbytes > 32) { p->n = 0; return; }
     memcpy(b, ent, (size_t)nbytes);
-    pz_sha256(ent, (size_t)nbytes, h);
+    sh_sha256(ent, (size_t)nbytes, h);
     b[nbytes] = h[0];
     int n = nbytes * 3 / 4;
     p->n = (uint8_t)n;
@@ -115,7 +115,7 @@ static bool parse_pattern_file(parser *p, sh_rule *r, sh_pattern *pt)
     fclose(f);
     if (ok && !n) ok = fail(p, "%s holds nothing", path);
     if (!ok) { free(buf); return false; }
-    pz_sha256(buf, n * item, pt->digest);
+    sh_sha256(buf, n * item, pt->digest);
     pt->src = SH_SRC_LIST; pt->ncand = n; pt->nhex = pt->entropy ? nb * 2 : 0;
     if (pt->entropy) pt->le = buf; else { pt->lw = (uint16_t *)(void *)buf; pt->vfrac = (double)valid / (double)n; }
     snprintf(pt->text, sizeof pt->text, "%s %.80s", pt->entropy ? "list" : "phrases", p->tok[2]);
@@ -566,7 +566,7 @@ static bool parse_subsequence(parser *p, sh_rule *r, sh_pattern *pt)
         if (!pt->sq_rule) pt->sq_rule = SH_SQ_FREE;
     }
     if (!pt->sq_rule) {                                     /* any places: the combinations */
-        pz_sha256((const uint8_t *)t.w, (size_t)n * sizeof *t.w, pt->digest);
+        sh_sha256((const uint8_t *)t.w, (size_t)n * sizeof *t.w, pt->digest);
         pt->ncand = binom_u(n, N);
         free(key); free(t.pos); free(t.sen);
         return true;

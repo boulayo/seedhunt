@@ -2,7 +2,7 @@
 /* SPDX-FileCopyrightText: 2026 Leonardo Boulay */
 /* weakgen.c - see weakgen.h. */
 #include "weakgen.h"
-#include <pzcore/hash.h>
+#include "crypto/hash.h"
 #include <stdio.h>
 #include <string.h>
 
@@ -153,7 +153,7 @@ void sh_gen_entropy(int g, uint64_t index, uint8_t *out, int nbytes)
         char text[24];
         uint8_t h[32];
         int l = snprintf(text, sizeof text, "%llu%s", (unsigned long long)index, g == SHA256_DEC_NL || g == MD5_DEC_NL ? "\n" : "");
-        if (g == SHA256_DEC || g == SHA256_DEC_NL) pz_sha256((const uint8_t *)text, (size_t)l, h);
+        if (g == SHA256_DEC || g == SHA256_DEC_NL) sh_sha256((const uint8_t *)text, (size_t)l, h);
         else { memset(h, 0, sizeof h); sh_md5((const uint8_t *)text, (size_t)l, h); }
         memcpy(out, h, (size_t)nbytes);
     }

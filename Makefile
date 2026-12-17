@@ -11,11 +11,11 @@ STD      = -std=gnu17
 ARCH     = -mbmi2 -madx
 # src/ecmul8.c is the only file built for AVX-512 IFMA; it runs only on a CPU that has it
 IFMA     = -mavx512f -mavx512dq -mavx512vl -mavx512bw -mavx512ifma
-INC      = -Isrc -Ilib/pzcore
+INC      = -Isrc
 SRC      = src/main.c src/run.c src/model.c src/pattern.c src/plan.c src/enumerate.c src/gpu.c src/core.c src/hash16.c \
            src/weakgen.c src/sha512.c src/unicode.c src/ui.c \
-           lib/pzcore/address.c lib/pzcore/cpu.c lib/pzcore/ec.c lib/pzcore/fe.c lib/pzcore/hash.c lib/pzcore/u256.c
-HDR      = $(wildcard src/*.h lib/pzcore/*.h lib/pzcore/pzcore/*.h lib/pzcore/pzcore/impl/*.h lib/pzcore/pzcore/impl/*.inc)
+           src/crypto/address.c src/crypto/cpu.c src/crypto/ec.c src/crypto/fe.c src/crypto/hash.c src/crypto/u256.c
+HDR      = $(wildcard src/*.h src/crypto/*.h src/crypto/*.inc)
 MINGW   ?= x86_64-w64-mingw32-gcc
 # gcc for Windows does not promise a stack aligned for 256- and 512-bit vectors: have the assembler use unaligned moves
 WINALIGN = -Wa,-muse-unaligned-vector-move

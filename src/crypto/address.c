@@ -1,8 +1,8 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later */
 /* SPDX-FileCopyrightText: 2026 Leonardo Boulay */
 /* address.c - Base58Check, bech32/bech32m, SegWit addresses and the Bitcoin address helpers built on them. */
-#include <pzcore/address.h>
-#include <pzcore/hash.h>
+#include "address.h"
+#include "hash.h"
 
 /* ---- Base58Check ---- */
 
@@ -21,15 +21,15 @@ static int b58_digit(unsigned char c)
 }
 
 /* the whole data (payload and checksum) of the longest Base58Check string */
-#define B58_RAW_MAX (PZ_BASE58CHECK_MAX_PAYLOAD + 4)
+#define B58_RAW_MAX (SH_BASE58CHECK_MAX_PAYLOAD + 4)
 #define B58_LIMBS ((B58_RAW_MAX + 3) / 4)          /* 32-bit limbs that hold that many bytes */
 #define B58_P5 656356768u                           /* 58^5, the largest power of 58 below 2^32 */
 
-int pz_base58check_decode(const char *s, uint8_t *out, size_t outcap)
+int sh_base58check_decode(const char *s, uint8_t *out, size_t outcap)
 {
     if (!s) return -1;
     size_t len = 0;
-    while (s[len] && len < PZ_BASE58CHECK_MAX_TEXT) len++;
+    while (s[len] && len < SH_BASE58CHECK_MAX_TEXT) len++;
     if (s[len]) return -1;                                     /* longer than any valid string */
     uint32_t limbs[B58_LIMBS];                                 /* the number so far, least significant limb first */
     size_t nl = 0, zeros = 0;
@@ -54,26 +54,26 @@ int pz_base58check_decode(const char *s, uint8_t *out, size_t outcap)
         while (!(top >> 24)) { top <<= 8; n--; }
     }
     const size_t total = zeros + n;
-    if (total < 4 || total - 4 > PZ_BASE58CHECK_MAX_PAYLOAD) return -1;
+    if (total < 4 || total - 4 > SH_BASE58CHECK_MAX_PAYLOAD) return -1;
     const size_t plen = total - 4;
     if (plen > outcap) return -1;
     uint8_t raw[B58_RAW_MAX];
     memset(raw, 0, zeros);
     for (size_t i = 0; i < n; i++) raw[zeros + i] = (uint8_t)(limbs[(n - 1 - i) / 4] >> (8 * ((n - 1 - i) % 4)));
     uint8_t chk[32];
-    pz_sha256d(raw, plen, chk);
+    sh_sha256d(raw, plen, chk);
     if (memcmp(chk, raw + plen, 4) != 0) return -1;
     if (plen) memcpy(out, raw, plen);
     return (int)plen;
 }
 
-int pz_base58check_encode(const uint8_t *payload, size_t len, char *out, size_t outcap)
+int sh_base58check_encode(const uint8_t *payload, size_t len, char *out, size_t outcap)
 {
     if (outcap) out[0] = 0;
-    if (len > PZ_BASE58CHECK_MAX_PAYLOAD || (len && !payload)) return -1;
+    if (len > SH_BASE58CHECK_MAX_PAYLOAD || (len && !payload)) return -1;
     uint8_t raw[B58_RAW_MAX], chk[32];
     if (len) memcpy(raw, payload, len);
-    pz_sha256d(raw, len, chk);
+    sh_sha256d(raw, len, chk);
     memcpy(raw + len, chk, 4);
     const size_t total = len + 4;
     size_t zeros = 0;
@@ -110,7 +110,13 @@ int pz_base58check_encode(const uint8_t *payload, size_t len, char *out, size_t 
     return (int)o;
 }
 
-/* ---- bech32 and bech32m ---- */
+/* ---- bech32 and bech32m (BIP173, BIP350) ---- */
+
+typedef enum { BECH32 = 1, BECH32M = 2 } bech32_variant;
+
+/* the longest bech32 string, and the longest human-readable part, the standards allow */
+#define BECH32_MAX_LEN 90
+#define BECH32_MAX_HRP 83
 
 static const char BECH32_CHARSET[] = "qpzry9x8gf2tvdw0s3jn54khce6mua7l";
 static const int8_t BECH32_REV[128] = {
@@ -151,19 +157,23 @@ static uint32_t bech32_hrp_polymod(const char *hrp, size_t hrplen)   /* hrp alre
 
 static char lower(char c) { return (c >= 'A' && c <= 'Z') ? (char)(c + 32) : c; }
 
-int pz_bech32_encode(char *out, size_t outcap, const char *hrp, const uint8_t *data, size_t n, pz_bech32_variant variant)
+/* Encodes the 5-bit values data[0..n) behind the lower-case human-readable part hrp (1 to 83 characters of codes 33 to 126, upper-case
+ * letters are lowered) with a checksum of the given variant. Writes the NUL-terminated string to out (outcap bytes) and returns
+ * its length; returns -1 and writes an empty string if an argument is invalid, a value is above 31 or the result does not fit in
+ * BECH32_MAX_LEN characters or in out. */
+static int bech32_encode(char *out, size_t outcap, const char *hrp, const uint8_t *data, size_t n, bech32_variant variant)
 {
     if (outcap) out[0] = 0;
-    if (!hrp || (n && !data) || (variant != PZ_BECH32 && variant != PZ_BECH32M)) return -1;
+    if (!hrp || (n && !data) || (variant != BECH32 && variant != BECH32M)) return -1;
     size_t hl = 0;
-    while (hrp[hl] && hl <= PZ_BECH32_MAX_HRP) {
+    while (hrp[hl] && hl <= BECH32_MAX_HRP) {
         if ((unsigned char)hrp[hl] < 33 || (unsigned char)hrp[hl] > 126) return -1;
         hl++;
     }
-    if (hl == 0 || hl > PZ_BECH32_MAX_HRP) return -1;
-    if (hl + 1 + n + 6 > PZ_BECH32_MAX_LEN) return -1;
+    if (hl == 0 || hl > BECH32_MAX_HRP) return -1;
+    if (hl + 1 + n + 6 > BECH32_MAX_LEN) return -1;
     if (hl + 1 + n + 6 + 1 > outcap) return -1;
-    char lh[PZ_BECH32_MAX_HRP];
+    char lh[BECH32_MAX_HRP];
     for (size_t i = 0; i < hl; i++) lh[i] = lower(hrp[i]);
     uint32_t chk = bech32_hrp_polymod(lh, hl);
     for (size_t i = 0; i < n; i++) {
@@ -171,7 +181,7 @@ int pz_bech32_encode(char *out, size_t outcap, const char *hrp, const uint8_t *d
         chk = bech32_polymod_step(chk, data[i]);
     }
     for (int i = 0; i < 6; i++) chk = bech32_polymod_step(chk, 0);
-    chk ^= variant == PZ_BECH32 ? BECH32_CONST : BECH32M_CONST;
+    chk ^= variant == BECH32 ? BECH32_CONST : BECH32M_CONST;
     size_t o = 0;
     for (size_t i = 0; i < hl; i++) out[o++] = lh[i];
     out[o++] = '1';
@@ -181,14 +191,19 @@ int pz_bech32_encode(char *out, size_t outcap, const char *hrp, const uint8_t *d
     return (int)o;
 }
 
-bool pz_bech32_decode(const char *s, char *hrp, size_t hrpcap, uint8_t *data, size_t *n, pz_bech32_variant *variant)
+/* Decodes and verifies a bech32 or bech32m string. The human-readable part, lowered, goes to hrp (hrpcap bytes, with the NUL); the 5-bit
+ * values without the checksum go to data, which holds *n values on entry and *n is the number of values on return. The checksum
+ * variant that matched is stored in *variant. Returns false for anything the standards reject: a length over 90 or under 8, mixed case,
+ * a character outside the alphabet or outside 33..126 in the human-readable part, an empty human-readable part, a missing
+ * separator, a bad checksum. When it returns false nothing is stored. */
+static bool bech32_decode(const char *s, char *hrp, size_t hrpcap, uint8_t *data, size_t *n, bech32_variant *variant)
 {
     if (!s || !n || (*n && !data)) return false;
     size_t len = 0;
     bool has_lower = false, has_upper = false;
     while (s[len]) {
         const unsigned char c = (unsigned char)s[len];
-        if (len >= PZ_BECH32_MAX_LEN || c < 33 || c > 126) return false;
+        if (len >= BECH32_MAX_LEN || c < 33 || c > 126) return false;
         if (c >= 'a' && c <= 'z') has_lower = true;
         if (c >= 'A' && c <= 'Z') has_upper = true;
         len++;
@@ -199,14 +214,14 @@ bool pz_bech32_decode(const char *s, char *hrp, size_t hrpcap, uint8_t *data, si
     if (sep < 2) return false;                          /* no separator, or an empty human-readable part */
     sep--;
     const size_t hl = sep, dl = len - sep - 1;         /* characters of hrp, of data and checksum */
-    if (hl > PZ_BECH32_MAX_HRP || dl < 6) return false;
+    if (hl > BECH32_MAX_HRP || dl < 6) return false;
     if (hrp && hl + 1 > hrpcap) return false;
     const size_t nd = dl - 6;
     if (nd > *n) return false;
-    char lh[PZ_BECH32_MAX_HRP];
+    char lh[BECH32_MAX_HRP];
     for (size_t i = 0; i < hl; i++) lh[i] = lower(s[i]);
     uint32_t chk = bech32_hrp_polymod(lh, hl);
-    uint8_t vals[PZ_BECH32_MAX_LEN];
+    uint8_t vals[BECH32_MAX_LEN];
     for (size_t i = 0; i < dl; i++) {
         const unsigned char c = (unsigned char)lower(s[sep + 1 + i]);
         const int v = BECH32_REV[c];                   /* c < 128 here: the loop above rejected anything above 126 */
@@ -214,9 +229,9 @@ bool pz_bech32_decode(const char *s, char *hrp, size_t hrpcap, uint8_t *data, si
         vals[i] = (uint8_t)v;
         chk = bech32_polymod_step(chk, (unsigned)v);
     }
-    pz_bech32_variant var;
-    if (chk == BECH32_CONST) var = PZ_BECH32;
-    else if (chk == BECH32M_CONST) var = PZ_BECH32M;
+    bech32_variant var;
+    if (chk == BECH32_CONST) var = BECH32;
+    else if (chk == BECH32M_CONST) var = BECH32M;
     else return false;
     if (hrp) { memcpy(hrp, lh, hl); hrp[hl] = 0; }
     if (nd) memcpy(data, vals, nd);
@@ -225,7 +240,11 @@ bool pz_bech32_decode(const char *s, char *hrp, size_t hrpcap, uint8_t *data, si
     return true;
 }
 
-bool pz_convert_bits(uint8_t *out, size_t *outlen, unsigned tobits, const uint8_t *in, size_t inlen, unsigned frombits, bool pad)
+/* Regroups the bits of in[0..inlen) (frombits wide each, 1 to 8) into values of tobits bits (1 to 8), most significant first. With pad
+ * the last value is filled with zero bits; without it, a leftover of more than frombits-1 bits or of non-zero bits is an error. Writes
+ * to out, which holds *outlen values on entry, and stores the count in *outlen. Returns false on error, an input value that is too
+ * wide, or out too small. */
+static bool convert_bits(uint8_t *out, size_t *outlen, unsigned tobits, const uint8_t *in, size_t inlen, unsigned frombits, bool pad)
 {
     if (!outlen || (inlen && !in) || frombits < 1 || frombits > 8 || tobits < 1 || tobits > 8) return false;
     uint32_t acc = 0;
@@ -256,7 +275,7 @@ bool pz_convert_bits(uint8_t *out, size_t *outlen, unsigned tobits, const uint8_
 
 /* ---- SegWit addresses ---- */
 
-int pz_segwit_address_encode(char *out, size_t outcap, const char *hrp, unsigned witver, const uint8_t *prog, size_t proglen)
+int sh_segwit_address_encode(char *out, size_t outcap, const char *hrp, unsigned witver, const uint8_t *prog, size_t proglen)
 {
     if (outcap) out[0] = 0;
     if (witver > 16 || !prog || proglen < 2 || proglen > 40) return -1;
@@ -264,28 +283,28 @@ int pz_segwit_address_encode(char *out, size_t outcap, const char *hrp, unsigned
     uint8_t data[1 + 64];
     size_t nd = sizeof data - 1;
     data[0] = (uint8_t)witver;
-    if (!pz_convert_bits(data + 1, &nd, 5, prog, proglen, 8, true)) return -1;
-    return pz_bech32_encode(out, outcap, hrp, data, nd + 1, witver == 0 ? PZ_BECH32 : PZ_BECH32M);
+    if (!convert_bits(data + 1, &nd, 5, prog, proglen, 8, true)) return -1;
+    return bech32_encode(out, outcap, hrp, data, nd + 1, witver == 0 ? BECH32 : BECH32M);
 }
 
-bool pz_segwit_address_decode(const char *hrp, const char *addr, unsigned *witver, uint8_t *prog, size_t *proglen)
+bool sh_segwit_address_decode(const char *hrp, const char *addr, unsigned *witver, uint8_t *prog, size_t *proglen)
 {
     if (!hrp || !addr || !proglen || !witver || (*proglen && !prog)) return false;
-    char got[PZ_BECH32_MAX_HRP + 1];
-    uint8_t data[PZ_BECH32_MAX_LEN];
+    char got[BECH32_MAX_HRP + 1];
+    uint8_t data[BECH32_MAX_LEN];
     size_t nd = sizeof data;
-    pz_bech32_variant var;
-    if (!pz_bech32_decode(addr, got, sizeof got, data, &nd, &var) || nd < 1) return false;
+    bech32_variant var;
+    if (!bech32_decode(addr, got, sizeof got, data, &nd, &var) || nd < 1) return false;
     size_t i = 0;
     for (; got[i] && hrp[i]; i++)
         if (got[i] != lower(hrp[i])) return false;
     if (got[i] || hrp[i]) return false;
     const unsigned v = data[0];
     if (v > 16) return false;
-    if ((v == 0) != (var == PZ_BECH32)) return false;       /* version 0 uses bech32, the others bech32m */
+    if ((v == 0) != (var == BECH32)) return false;       /* version 0 uses bech32, the others bech32m */
     uint8_t p[40];
     size_t pl = sizeof p;
-    if (!pz_convert_bits(p, &pl, 8, data + 1, nd - 1, 5, false)) return false;
+    if (!convert_bits(p, &pl, 8, data + 1, nd - 1, 5, false)) return false;
     if (pl < 2 || pl > 40 || (v == 0 && pl != 20 && pl != 32)) return false;
     if (pl > *proglen) return false;
     memcpy(prog, p, pl);
@@ -296,43 +315,25 @@ bool pz_segwit_address_decode(const char *hrp, const char *addr, unsigned *witve
 
 /* ---- Bitcoin addresses and keys ---- */
 
-bool pz_address_to_hash160(const char *addr, uint8_t h160[20])
-{
-    if (!addr) return false;
-    if ((addr[0] == 'b' || addr[0] == 'B') && (addr[1] == 'c' || addr[1] == 'C')) {
-        uint8_t prog[40];
-        size_t pl = sizeof prog;
-        unsigned v;
-        if (!pz_segwit_address_decode("bc", addr, &v, prog, &pl) || v != 0 || pl != 20) return false;
-        memcpy(h160, prog, 20);
-        return true;
-    }
-    uint8_t payload[PZ_BASE58CHECK_MAX_PAYLOAD];
-    const int n = pz_base58check_decode(addr, payload, sizeof payload);
-    if (n != 21 || payload[0] != 0x00) return false;
-    memcpy(h160, payload + 1, 20);
-    return true;
-}
-
-bool pz_hash160_to_address(const uint8_t h160[20], char *out, size_t outcap)
+bool sh_hash160_to_address(const uint8_t h160[20], char *out, size_t outcap)
 {
     uint8_t payload[21];
     payload[0] = 0;
     memcpy(payload + 1, h160, 20);
-    return pz_base58check_encode(payload, 21, out, outcap) > 0;
+    return sh_base58check_encode(payload, 21, out, outcap) > 0;
 }
 
-int pz_hash160_to_segwit_address(const char *hrp, const uint8_t h160[20], char *out, size_t outcap)
+int sh_hash160_to_segwit_address(const char *hrp, const uint8_t h160[20], char *out, size_t outcap)
 {
-    return pz_segwit_address_encode(out, outcap, hrp, 0, h160, 20);
+    return sh_segwit_address_encode(out, outcap, hrp, 0, h160, 20);
 }
 
-bool pz_privkey_to_wif(const uint8_t key_be[32], bool compressed, char *out, size_t outcap)
+bool sh_privkey_to_wif(const uint8_t key_be[32], bool compressed, char *out, size_t outcap)
 {
     uint8_t payload[34];
     payload[0] = 0x80;
     memcpy(payload + 1, key_be, 32);
     size_t n = 33;
     if (compressed) payload[n++] = 1;
-    return pz_base58check_encode(payload, n, out, outcap) > 0;
+    return sh_base58check_encode(payload, n, out, outcap) > 0;
 }

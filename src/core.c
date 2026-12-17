@@ -69,11 +69,11 @@ int sh_appendable(const char *path)
 #include "wordlists_more.h"
 #include "ecmul8.h"
 #include "hash16.h"
-#include <pzcore/address.h>
-#include <pzcore/cpu.h>
-#include <pzcore/ec.h>
-#include <pzcore/hash.h>
-#include <pzcore/u256.h>
+#include "crypto/address.h"
+#include "crypto/cpu.h"
+#include "crypto/ec.h"
+#include "crypto/hash.h"
+#include "crypto/u256.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -101,8 +101,8 @@ void sh_core_init(void)
     __asm__("cpuid" : "=a"(a), "=b"(b), "=c"(c), "=d"(d) : "a"(7), "c"(0));
     g_shani = (b >> 29) & 1;
 #endif
-    pz_ec_init();
-    g_ec8_cpu = pz_cpu_has_ifma();           /* asked here: ecmul8.c is built for AVX-512, and its code may use it anywhere */
+    sh_ec_init();
+    g_ec8_cpu = sh_cpu_has_ifma();           /* asked here: ecmul8.c is built for AVX-512, and its code may use it anywhere */
     g_ec8 = g_ec8_cpu && sh_ecmul8_init(SH_ECMUL8_QUICK);
     g_h16 = sh_hash16_available();
 }
@@ -261,7 +261,7 @@ static uint32_t sha256_first_word(const uint32_t w[16])
     if (g_shani) return sha256_first_word_ni(w);
 #endif
     uint32_t st[8] = { 0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19 };
-    pz_sha256_compress(st, w);
+    sh_sha256_compress(st, w);
     return st[0];
 }
 
@@ -331,7 +331,7 @@ void sh_electrum1_secexp(const sh_phrase *p, uint8_t secexp[32])
     if (electrum1_hex(p, hex) != 32) { sh_electrum1_secexp_ref(p, secexp); return; }     /* a longer seed: the general route */
     uint8_t first[64];
     memcpy(first, hex, 32); memcpy(first + 32, hex, 32);
-    pz_sha256(first, 64, x);
+    sh_sha256(first, 64, x);
     uint32_t sw[8], w[16], pad[16] = { 0x80000000u, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 512 };
     for (int i = 0; i < 8; i++) sw[i] = (uint32_t)(uint8_t)hex[4 * i] << 24 | (uint32_t)(uint8_t)hex[4 * i + 1] << 16 | (uint32_t)(uint8_t)hex[4 * i + 2] << 8 | (uint8_t)hex[4 * i + 3];
     uint32_t h[8];
@@ -343,8 +343,8 @@ void sh_electrum1_secexp(const sh_phrase *p, uint8_t secexp[32])
     for (int r = 1; r < 100000; r++) {
         uint32_t st[8] = { 0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19 };
         memcpy(w, h, 32); memcpy(w + 8, sw, 32);
-        pz_sha256_compress(st, w);
-        pz_sha256_compress(st, pad);
+        sh_sha256_compress(st, w);
+        sh_sha256_compress(st, pad);
         memcpy(h, st, 32);
     }
     for (int i = 0; i < 8; i++) { secexp[4 * i] = (uint8_t)(h[i] >> 24); secexp[4 * i + 1] = (uint8_t)(h[i] >> 16); secexp[4 * i + 2] = (uint8_t)(h[i] >> 8); secexp[4 * i + 3] = (uint8_t)h[i]; }
@@ -356,8 +356,8 @@ void sh_electrum1_secexp_ref(const sh_phrase *p, uint8_t secexp[32])
     uint8_t m[80];
     size_t l = electrum1_hex(p, hex);
     memcpy(m, hex, l); memcpy(m + l, hex, l);
-    pz_sha256(m, 2 * l, secexp);
-    for (int r = 1; r < 100000; r++) { memcpy(m, secexp, 32); memcpy(m + 32, hex, l); pz_sha256(m, 32 + l, secexp); }
+    sh_sha256(m, 2 * l, secexp);
+    for (int r = 1; r < 100000; r++) { memcpy(m, secexp, 32); memcpy(m + 32, hex, l); sh_sha256(m, 32 + l, secexp); }
 }
 
 /* ---- plan ---- */
@@ -512,10 +512,10 @@ static void keccak256(const uint8_t *data, size_t len, uint8_t out[32])
 static void tagged_sha256(const char *tag, const uint8_t *data, size_t len, uint8_t out[32])
 {
     uint8_t th[32], buf[64 + 128];
-    pz_sha256((const uint8_t *)tag, strlen(tag), th);
+    sh_sha256((const uint8_t *)tag, strlen(tag), th);
     if (len > 128) len = 128;                                /* the callers hash 32 or 64 bytes */
     memcpy(buf, th, 32); memcpy(buf + 32, th, 32); memcpy(buf + 64, data, len);
-    pz_sha256(buf, 64 + len, out);
+    sh_sha256(buf, 64 + len, out);
 }
 
 /* EIP-55: the letters of the address are upper case where the matching nibble of Keccak-256 of the lower-case text is >= 8 */
@@ -550,17 +550,17 @@ bool sh_targets_add(sh_targets *t, const char *address)
     /* a public key in hexadecimal: compressed (66 digits) or not (130) */
     if (unhex(address, raw, 33) || unhex(address, raw, 65)) {
         size_t n = strlen(address) / 2;
-        pz_ge g;
-        if (!pz_ge_from_pubkey(&g, raw, n)) return false;
-        pz_hash160(raw, n, prog);
+        sh_ge g;
+        if (!sh_ge_from_pubkey(&g, raw, n)) return false;
+        sh_hash160(raw, n, prog);
         sh_targets_add_prog(t, prog, n == 33 ? SH_KEYC : SH_KEYU, address);
         return true;
     }
-    int n = pz_base58check_decode(address, raw, sizeof raw);
+    int n = sh_base58check_decode(address, raw, sizeof raw);
     if (n == 78) {                                          /* an extended public key (any version: xpub, ypub, zpub, tpub, Ltub ...) */
-        pz_ge g;
-        if ((raw[45] != 2 && raw[45] != 3) || !pz_ge_from_pubkey(&g, raw + 45, 33)) return false;      /* a private one is refused */
-        pz_hash160(raw + 45, 33, prog);
+        sh_ge g;
+        if ((raw[45] != 2 && raw[45] != 3) || !sh_ge_from_pubkey(&g, raw + 45, 33)) return false;      /* a private one is refused */
+        sh_hash160(raw + 45, 33, prog);
         sh_targets_add_prog(t, prog, SH_KEYC, address);
         return true;
     }
@@ -573,7 +573,7 @@ bool sh_targets_add(sh_targets *t, const char *address)
     static const char *const hrp[] = { "bc", "tb", "ltc", "tltc" };
     for (size_t i = 0; i < sizeof hrp / sizeof *hrp; i++) {
         proglen = sizeof prog;
-        if (!pz_segwit_address_decode(hrp[i], address, &witver, prog, &proglen)) continue;
+        if (!sh_segwit_address_decode(hrp[i], address, &witver, prog, &proglen)) continue;
         if (witver == 0 && proglen == 20) { sh_targets_add_prog(t, prog, SH_P2WPKH, address); return true; }
         if (witver == 0 && proglen == 32) { sh_targets_add_prog(t, prog, SH_P2WSH, address); return true; }
         if (witver == 1 && proglen == 32) { sh_targets_add_prog(t, prog, SH_P2TR, address); return true; }
@@ -603,12 +603,12 @@ static bool ckd_pub(const uint8_t cc[32], const uint8_t key[33], uint32_t index,
     memcpy(m, key, 33);
     m[33] = (uint8_t)(index >> 24); m[34] = (uint8_t)(index >> 16); m[35] = (uint8_t)(index >> 8); m[36] = (uint8_t)index;
     sh_hmac_sha512(cc, 32, m, 37, tag);
-    pz_u256 il;
-    pz_u256_from_be(&il, tag);
-    if (pz_u256_cmp(&il, &pz_secp256k1_n) >= 0) return false;
-    pz_ge a, b, c;
-    if (!pz_ge_from_pubkey(&a, key, 33) || !pz_ec_mul_g(&b, &il) || !pz_ge_add(&c, &a, &b)) return false;
-    pz_ge_to_pub33(okey, &c);
+    sh_u256 il;
+    sh_u256_from_be(&il, tag);
+    if (sh_u256_cmp(&il, &sh_secp256k1_n) >= 0) return false;
+    sh_ge a, b, c;
+    if (!sh_ge_from_pubkey(&a, key, 33) || !sh_ec_mul_g(&b, &il) || !sh_ge_add(&c, &a, &b)) return false;
+    sh_ge_to_pub33(okey, &c);
     memcpy(occ, tag + 32, 32);
     return true;
 }
@@ -618,8 +618,8 @@ bool sh_targets_multisig(sh_targets *t, int m, const char *const *xpubs, int nx,
     if (nx < 1 || nx > SH_MAXCOSIGN || m < 1 || m > nx + 1) { snprintf(err, errcap, "multisig: %d of %d keys is not possible (at most %d cosigners)", m, nx + 1, SH_MAXCOSIGN); return false; }
     for (int i = 0; i < nx; i++) {
         uint8_t raw[90];
-        pz_ge g;
-        if (pz_base58check_decode(xpubs[i], raw, sizeof raw) != 78 || (raw[45] != 2 && raw[45] != 3) || !pz_ge_from_pubkey(&g, raw + 45, 33)) {
+        sh_ge g;
+        if (sh_base58check_decode(xpubs[i], raw, sizeof raw) != 78 || (raw[45] != 2 && raw[45] != 3) || !sh_ge_from_pubkey(&g, raw + 45, 33)) {
             snprintf(err, errcap, "multisig: \"%.60s\" is not an extended public key", xpubs[i]);
             return false;
         }
@@ -676,19 +676,19 @@ static int cmp33(const void *a, const void *b) { return memcmp(a, b, 33); }
 
 /* the forms of one key beyond the three hash160 ones: out[f - SH_FORM_TAPROOT].  k: its private key; pub65: the key;
  * msi: the entry of the cosigners' keys for its address, -1 none.  Only the forms some target needs are worked out. */
-static void extra_forms(const sh_targets *t, const pz_u256 *k, const uint8_t pub65[65], int msi, uint8_t out[SH_NFORMS - SH_FORM_TAPROOT][SH_HLEN])
+static void extra_forms(const sh_targets *t, const sh_u256 *k, const uint8_t pub65[65], int msi, uint8_t out[SH_NFORMS - SH_FORM_TAPROOT][SH_HLEN])
 {
     if (t->any_p2tr) {                                      /* BIP 86: Q = P + H_TapTweak(x(P)) G, with P of even y */
-        pz_u256 kk = *k, tw, q, zero = pz_u256_zero();
+        sh_u256 kk = *k, tw, q, zero = sh_u256_zero();
         uint8_t tag[32];
-        if (pub65[64] & 1) pz_u256_submod_n(&kk, &zero, k);
+        if (pub65[64] & 1) sh_u256_submod_n(&kk, &zero, k);
         tagged_sha256("TapTweak", pub65 + 1, 32, tag);
-        pz_u256_from_be(&tw, tag);
-        pz_ge Q;
+        sh_u256_from_be(&tw, tag);
+        sh_ge Q;
         memset(out[SH_FORM_TAPROOT - SH_FORM_TAPROOT], 0, SH_HLEN);
-        if (pz_u256_cmp(&tw, &pz_secp256k1_n) < 0) {
-            pz_u256_addmod_n(&q, &kk, &tw);
-            if (!pz_u256_is_zero(&q) && pz_ec_mul_g(&Q, &q)) { uint8_t b[65]; pz_ge_to_pub65(b, &Q); memcpy(out[SH_FORM_TAPROOT - SH_FORM_TAPROOT], b + 1, 32); }
+        if (sh_u256_cmp(&tw, &sh_secp256k1_n) < 0) {
+            sh_u256_addmod_n(&q, &kk, &tw);
+            if (!sh_u256_is_zero(&q) && sh_ec_mul_g(&Q, &q)) { uint8_t b[65]; sh_ge_to_pub65(b, &Q); memcpy(out[SH_FORM_TAPROOT - SH_FORM_TAPROOT], b + 1, 32); }
         }
     }
     if (t->any_eth) { uint8_t h[32]; keccak256(pub65 + 1, 64, h); memcpy(out[SH_FORM_ETH - SH_FORM_TAPROOT], h + 12, 20); }
@@ -702,11 +702,11 @@ static void extra_forms(const sh_targets *t, const pz_u256 *k, const uint8_t pub
         script[l++] = (uint8_t)(0x50 + t->ms_m);
         for (int x = 0; x < n; x++) { script[l++] = 33; memcpy(script + l, keys[x], 33); l += 33; }
         script[l++] = (uint8_t)(0x50 + n); script[l++] = 0xae;
-        pz_hash160(script, l, out[SH_FORM_MS_P2SH - SH_FORM_TAPROOT]);
-        pz_sha256(script, l, h);
+        sh_hash160(script, l, out[SH_FORM_MS_P2SH - SH_FORM_TAPROOT]);
+        sh_sha256(script, l, h);
         memcpy(out[SH_FORM_MS_P2WSH - SH_FORM_TAPROOT], h, 32);
         w[0] = 0x00; w[1] = 0x20; memcpy(w + 2, h, 32);
-        pz_hash160(w, 34, out[SH_FORM_MS_P2SHWSH - SH_FORM_TAPROOT]);
+        sh_hash160(w, 34, out[SH_FORM_MS_P2SHWSH - SH_FORM_TAPROOT]);
     }
 }
 
@@ -727,10 +727,10 @@ void sh_form_text(int form, const uint8_t *h, char *out, size_t cap)
     uint8_t raw[21];
     out[0] = 0;
     switch (form) {
-    case SH_FORM_COMP: case SH_FORM_UNCOMP: pz_hash160_to_address(h, out, cap); break;
-    case SH_FORM_P2SH: case SH_FORM_MS_P2SH: case SH_FORM_MS_P2SHWSH: raw[0] = 0x05; memcpy(raw + 1, h, 20); pz_base58check_encode(raw, 21, out, cap); break;
-    case SH_FORM_TAPROOT: pz_segwit_address_encode(out, cap, "bc", 1, h, 32); break;
-    case SH_FORM_MS_P2WSH: pz_segwit_address_encode(out, cap, "bc", 0, h, 32); break;
+    case SH_FORM_COMP: case SH_FORM_UNCOMP: sh_hash160_to_address(h, out, cap); break;
+    case SH_FORM_P2SH: case SH_FORM_MS_P2SH: case SH_FORM_MS_P2SHWSH: raw[0] = 0x05; memcpy(raw + 1, h, 20); sh_base58check_encode(raw, 21, out, cap); break;
+    case SH_FORM_TAPROOT: sh_segwit_address_encode(out, cap, "bc", 1, h, 32); break;
+    case SH_FORM_MS_P2WSH: sh_segwit_address_encode(out, cap, "bc", 0, h, 32); break;
     case SH_FORM_ETH: { char e[43]; eth_text(h, e); snprintf(out, cap, "%s", e); } break;
     }
 }
@@ -745,7 +745,7 @@ bool sh_hash16_check(void)
     for (size_t k = 0; k < sizeof lens / sizeof *lens; k++) {
         for (int l = 0; l < SH_H16_LANES; l++) for (int i = 0; i < SH_H16_MAXLEN; i++) { x ^= x << 13; x ^= x >> 17; x ^= x << 5; msg[l][i] = (uint8_t)(x >> 11); }
         sh_hash160_x16(msg[0], SH_H16_MAXLEN, lens[k], out);
-        for (int l = 0; l < SH_H16_LANES; l++) { pz_hash160(msg[l], lens[k], want); if (memcmp(want, out[l], 20)) return false; }
+        for (int l = 0; l < SH_H16_LANES; l++) { sh_hash160(msg[l], lens[k], want); if (memcmp(want, out[l], 20)) return false; }
     }
     return true;
 }
@@ -780,16 +780,16 @@ void sh_show(char *out, size_t cap, const uint8_t *in, size_t len)
     out[n] = 0;
 }
 
-static void extra_forms(const sh_targets *t, const pz_u256 *k, const uint8_t pub65[65], int msi, uint8_t out[SH_NFORMS - SH_FORM_TAPROOT][SH_HLEN]);
+static void extra_forms(const sh_targets *t, const sh_u256 *k, const uint8_t pub65[65], int msi, uint8_t out[SH_NFORMS - SH_FORM_TAPROOT][SH_HLEN]);
 
 /* every form of one key, by the reference route (the cosigners' keys from tg, entry msi; -1 or tg NULL: no multisig) */
-static void key_forms(const pz_ge *pub, const pz_u256 *k, const sh_targets *tg, int msi, uint8_t h[SH_NFORMS][SH_HLEN])
+static void key_forms(const sh_ge *pub, const sh_u256 *k, const sh_targets *tg, int msi, uint8_t h[SH_NFORMS][SH_HLEN])
 {
     uint8_t b[65], p65[65];
     memset(h, 0, (size_t)SH_NFORMS * SH_HLEN);
-    pz_ge_to_pub33(b, pub); pz_hash160(b, 33, h[SH_FORM_COMP]);
-    pz_ge_to_pub65(p65, pub); pz_hash160(p65, 65, h[SH_FORM_UNCOMP]);
-    b[0] = 0x00; b[1] = 0x14; memcpy(b + 2, h[SH_FORM_COMP], 20); pz_hash160(b, 22, h[SH_FORM_P2SH]);
+    sh_ge_to_pub33(b, pub); sh_hash160(b, 33, h[SH_FORM_COMP]);
+    sh_ge_to_pub65(p65, pub); sh_hash160(p65, 65, h[SH_FORM_UNCOMP]);
+    b[0] = 0x00; b[1] = 0x14; memcpy(b + 2, h[SH_FORM_COMP], 20); sh_hash160(b, 22, h[SH_FORM_P2SH]);
     sh_targets all = { .any_p2tr = true, .any_eth = true };
     if (tg && tg->ms_m) { all.ms_m = tg->ms_m; all.ms_nx = tg->ms_nx; all.ms_at = tg->ms_at; all.ms_nat = tg->ms_nat; }
     uint8_t ex[SH_NFORMS - SH_FORM_TAPROOT][SH_HLEN] = {{0}};
@@ -798,7 +798,7 @@ static void key_forms(const pz_ge *pub, const pz_u256 *k, const sh_targets *tg, 
 }
 
 /* ---- seed -> addresses, 8 lanes ---- */
-typedef struct { pz_u256 k[SH_LANES]; uint64_t c[SH_LANES][4]; pz_ge pub[SH_LANES]; bool ok[SH_LANES]; } node_state;
+typedef struct { sh_u256 k[SH_LANES]; uint64_t c[SH_LANES][4]; sh_ge pub[SH_LANES]; bool ok[SH_LANES]; } node_state;
 
 static void ckd_x8(const node_state *par, uint32_t index, node_state *ch, int n)
 {
@@ -814,8 +814,8 @@ static void ckd_x8(const node_state *par, uint32_t index, node_state *ch, int n)
     for (int l = 0; l < SH_LANES; l++) {
         uint8_t m[128] = {0};
         int s = l < n ? l : 0;
-        if (index & SH_HARD) pz_u256_to_be(&par->k[s], m + 1);
-        else pz_ge_to_pub33(m, &par->pub[s]);
+        if (index & SH_HARD) sh_u256_to_be(&par->k[s], m + 1);
+        else sh_ge_to_pub33(m, &par->pub[s]);
         m[33] = (uint8_t)(index >> 24); m[34] = (uint8_t)(index >> 16); m[35] = (uint8_t)(index >> 8); m[36] = (uint8_t)index;
         m[37] = 0x80;
         for (int w = 0; w < 15; w++) blk[w][l] = sh_be64(m + 8 * w);
@@ -823,25 +823,25 @@ static void ckd_x8(const node_state *par, uint32_t index, node_state *ch, int n)
     }
     sh_hmac_block_x8(ist, ost, blk, tag);
     for (int l = 0; l < n; l++) {
-        pz_u256 il = {{ tag[l][3], tag[l][2], tag[l][1], tag[l][0] }};
-        ch->ok[l] = par->ok[l] && pz_u256_cmp(&il, &pz_secp256k1_n) < 0;
-        if (ch->ok[l]) { pz_u256_addmod_n(&ch->k[l], &il, &par->k[l]); ch->ok[l] = !pz_u256_is_zero(&ch->k[l]); }
+        sh_u256 il = {{ tag[l][3], tag[l][2], tag[l][1], tag[l][0] }};
+        ch->ok[l] = par->ok[l] && sh_u256_cmp(&il, &sh_secp256k1_n) < 0;
+        if (ch->ok[l]) { sh_u256_addmod_n(&ch->k[l], &il, &par->k[l]); ch->ok[l] = !sh_u256_is_zero(&ch->k[l]); }
         memcpy(ch->c[l], &tag[l][4], 32);
     }
 }
 
 static void pubs_x8(node_state *ns, int n)
 {
-    pz_gej j[SH_LANES];
-    pz_u256 one = pz_u256_from_u64(1);
+    sh_gej j[SH_LANES];
+    sh_u256 one = sh_u256_from_u64(1);
     if (g_ec8) {                                            /* all 8 lanes at once; an unused or invalid lane gets the key 1 */
-        pz_u256 k[SH_LANES];
+        sh_u256 k[SH_LANES];
         for (int l = 0; l < SH_LANES; l++) k[l] = l < n && ns->ok[l] ? ns->k[l] : one;
         sh_ecmul8(ns->pub, k);
         return;
     }
-    for (int l = 0; l < n; l++) pz_ec_mul_g_j(&j[l], ns->ok[l] ? &ns->k[l] : &one);
-    pz_gej_to_ge_batch(ns->pub, j, (size_t)n);
+    for (int l = 0; l < n; l++) sh_ec_mul_g_j(&j[l], ns->ok[l] ? &ns->k[l] : &one);
+    sh_gej_to_ge_batch(ns->pub, j, (size_t)n);
 }
 
 static int check_nodes(const node_state *ns, const sh_plan *pl, int n, const sh_targets *tg, sh_hit *hits, int maxhits);
@@ -851,8 +851,8 @@ int sh_direct_check_x8(const uint8_t keys[SH_LANES][32], int n, const sh_targets
     static _Thread_local node_state one;
     static const sh_plan direct = { .node = { { -1, 0, true, true } }, .n = 1, .nkeys = 1 };
     for (int l = 0; l < n; l++) {
-        pz_u256_from_be(&one.k[l], keys[l]);
-        one.ok[l] = !pz_u256_is_zero(&one.k[l]) && pz_u256_cmp(&one.k[l], &pz_secp256k1_n) < 0;
+        sh_u256_from_be(&one.k[l], keys[l]);
+        one.ok[l] = !sh_u256_is_zero(&one.k[l]) && sh_u256_cmp(&one.k[l], &sh_secp256k1_n) < 0;
     }
     pubs_x8(&one, n);
     return check_nodes(&one, &direct, n, tg, hits, maxhits);
@@ -860,10 +860,10 @@ int sh_direct_check_x8(const uint8_t keys[SH_LANES][32], int n, const sh_targets
 
 void sh_direct_reference(const uint8_t priv[32], uint8_t h[SH_NFORMS][SH_HLEN])
 {
-    pz_u256 k;
-    pz_ge pub;
-    pz_u256_from_be(&k, priv);
-    pz_ec_mul_g(&pub, &k);
+    sh_u256 k;
+    sh_ge pub;
+    sh_u256_from_be(&k, priv);
+    sh_ec_mul_g(&pub, &k);
     key_forms(&pub, &k, NULL, -1, h);
 }
 
@@ -880,8 +880,8 @@ int sh_derive_check_x8(const uint64_t seeds[SH_LANES][8], int n, const sh_plan *
     }
     sh_hmac_block_x8(ist, ost, blk, tag);
     for (int l = 0; l < n; l++) {
-        ns[0].k[l] = (pz_u256){{ tag[l][3], tag[l][2], tag[l][1], tag[l][0] }};
-        ns[0].ok[l] = !pz_u256_is_zero(&ns[0].k[l]) && pz_u256_cmp(&ns[0].k[l], &pz_secp256k1_n) < 0;
+        ns[0].k[l] = (sh_u256){{ tag[l][3], tag[l][2], tag[l][1], tag[l][0] }};
+        ns[0].ok[l] = !sh_u256_is_zero(&ns[0].k[l]) && sh_u256_cmp(&ns[0].k[l], &sh_secp256k1_n) < 0;
         memcpy(ns[0].c[l], &tag[l][4], 32);
     }
     for (int i = 0; i < pl->n; i++) {
@@ -906,7 +906,7 @@ static int check_nodes(const node_state *ns, const sh_plan *pl, int n, const sh_
             if (!last) {
                 if (!ns[i].ok[l]) continue;
                 who[cnt][0] = i; who[cnt][1] = l; who[cnt][2] = extra ? ms_index(tg, pl, i) : -1;
-                pz_ge_to_pub65(b65[cnt], &ns[i].pub[l]);
+                sh_ge_to_pub65(b65[cnt], &ns[i].pub[l]);
                 b33[cnt][0] = (uint8_t)(2 + (b65[cnt][64] & 1)); memcpy(b33[cnt] + 1, b65[cnt] + 1, 32);
                 if (++cnt < SH_H16_LANES) continue;
             }
@@ -921,9 +921,9 @@ static int check_nodes(const node_state *ns, const sh_plan *pl, int n, const sh_
                 }
             } else {
                 for (int q = 0; q < cnt; q++) {
-                    pz_hash160(b33[q], 33, h[SH_FORM_COMP][q]);
-                    if (tg->any_p2pkh) pz_hash160(b65[q], 65, h[SH_FORM_UNCOMP][q]);
-                    if (tg->any_p2sh) { scr[q][0] = 0x00; scr[q][1] = 0x14; memcpy(scr[q] + 2, h[SH_FORM_COMP][q], 20); pz_hash160(scr[q], 22, h[SH_FORM_P2SH][q]); }
+                    sh_hash160(b33[q], 33, h[SH_FORM_COMP][q]);
+                    if (tg->any_p2pkh) sh_hash160(b65[q], 65, h[SH_FORM_UNCOMP][q]);
+                    if (tg->any_p2sh) { scr[q][0] = 0x00; scr[q][1] = 0x14; memcpy(scr[q] + 2, h[SH_FORM_COMP][q], 20); sh_hash160(scr[q], 22, h[SH_FORM_P2SH][q]); }
                 }
             }
             if (extra) for (int q = 0; q < cnt; q++) extra_forms(tg, &ns[who[q][0]].k[who[q][1]], b65[q], who[q][2], ex[q]);
@@ -933,7 +933,7 @@ static int check_nodes(const node_state *ns, const sh_plan *pl, int n, const sh_
                     const uint8_t *hf = f < 3 ? h[f][q] : ex[q][f - SH_FORM_TAPROOT];
                     for (int t = sh_targets_find(tg, hf, f, 0); t >= 0 && nh < maxhits; t = sh_targets_find(tg, hf, f, t + 1)) {
                         hits[nh] = (sh_hit){ who[q][1], who[q][0], t, f, f != SH_FORM_UNCOMP, {0} };
-                        pz_u256_to_be(&ns[who[q][0]].k[who[q][1]], hits[nh].priv);
+                        sh_u256_to_be(&ns[who[q][0]].k[who[q][1]], hits[nh].priv);
                         nh++;
                     }
                 }
@@ -950,53 +950,53 @@ void sh_derive_reference(const uint8_t seed[64], const sh_plan *pl, const sh_tar
     sh_hmac_sha512((const uint8_t *)"Bitcoin seed", 12, seed, 64, tag);
     memcpy(key[0], tag, 32); memcpy(cc[0], tag + 32, 32);
     for (int i = 0; i < pl->n; i++) {
-        pz_u256 k;
-        pz_ge pub;
+        sh_u256 k;
+        sh_ge pub;
         if (i) {
             int p = pl->node[i].parent;
             uint32_t idx = pl->node[i].index;
             uint8_t m[37];
-            pz_u256 kp;
-            pz_u256_from_be(&kp, key[p]);
+            sh_u256 kp;
+            sh_u256_from_be(&kp, key[p]);
             if (idx & SH_HARD) { m[0] = 0; memcpy(m + 1, key[p], 32); }
-            else { pz_ec_mul_g(&pub, &kp); pz_ge_to_pub33(m, &pub); }
+            else { sh_ec_mul_g(&pub, &kp); sh_ge_to_pub33(m, &pub); }
             m[33] = (uint8_t)(idx >> 24); m[34] = (uint8_t)(idx >> 16); m[35] = (uint8_t)(idx >> 8); m[36] = (uint8_t)idx;
             sh_hmac_sha512(cc[p], 32, m, 37, tag);
-            pz_u256 il;
-            pz_u256_from_be(&il, tag);
-            pz_u256_addmod_n(&k, &il, &kp);
-            pz_u256_to_be(&k, key[i]); memcpy(cc[i], tag + 32, 32);
+            sh_u256 il;
+            sh_u256_from_be(&il, tag);
+            sh_u256_addmod_n(&k, &il, &kp);
+            sh_u256_to_be(&k, key[i]); memcpy(cc[i], tag + 32, 32);
         }
         memcpy(priv[i], key[i], 32);
         if (!pl->node[i].check) continue;
-        pz_u256_from_be(&k, key[i]);
-        pz_ec_mul_g(&pub, &k);
+        sh_u256_from_be(&k, key[i]);
+        sh_ec_mul_g(&pub, &k);
         key_forms(&pub, &k, tg, ms_index(tg, pl, i), h160[i]);
     }
 }
 
 /* Electrum 1.x: the key of address (change c, index i) is secexp + SHA-256d("i:c:" || mpk), mpk = the 64 bytes x || y of secexp G */
-static bool electrum1_key(const uint8_t secexp[32], const uint8_t mpk[64], uint32_t c, uint32_t i, pz_u256 *k)
+static bool electrum1_key(const uint8_t secexp[32], const uint8_t mpk[64], uint32_t c, uint32_t i, sh_u256 *k)
 {
     uint8_t m[24 + 64], z[32];
     int l = snprintf((char *)m, 24, "%u:%u:", i, c);
     memcpy(m + l, mpk, 64);
-    pz_sha256d(m, (size_t)l + 64, z);
-    pz_u256 a, b;
-    pz_u256_from_be(&a, secexp); pz_u256_from_be(&b, z);
-    if (pz_u256_cmp(&a, &pz_secp256k1_n) >= 0 || pz_u256_cmp(&b, &pz_secp256k1_n) >= 0) return false;
-    pz_u256_addmod_n(k, &a, &b);
-    return !pz_u256_is_zero(k);
+    sh_sha256d(m, (size_t)l + 64, z);
+    sh_u256 a, b;
+    sh_u256_from_be(&a, secexp); sh_u256_from_be(&b, z);
+    if (sh_u256_cmp(&a, &sh_secp256k1_n) >= 0 || sh_u256_cmp(&b, &sh_secp256k1_n) >= 0) return false;
+    sh_u256_addmod_n(k, &a, &b);
+    return !sh_u256_is_zero(k);
 }
 
 static bool electrum1_mpk(const uint8_t secexp[32], uint8_t mpk[64])
 {
-    pz_u256 a;
-    pz_ge g;
+    sh_u256 a;
+    sh_ge g;
     uint8_t b[65];
-    pz_u256_from_be(&a, secexp);
-    if (pz_u256_is_zero(&a) || pz_u256_cmp(&a, &pz_secp256k1_n) >= 0 || !pz_ec_mul_g(&g, &a)) return false;
-    pz_ge_to_pub65(b, &g);
+    sh_u256_from_be(&a, secexp);
+    if (sh_u256_is_zero(&a) || sh_u256_cmp(&a, &sh_secp256k1_n) >= 0 || !sh_ec_mul_g(&g, &a)) return false;
+    sh_ge_to_pub65(b, &g);
     memcpy(mpk, b + 1, 64);
     return true;
 }
@@ -1015,10 +1015,10 @@ void sh_electrum1_reference(const uint8_t secexp[32], const sh_plan *pl, const s
     if (!electrum1_mpk(secexp, mpk)) return;
     for (int i = 0; i < pl->n; i++) {
         uint32_t c, idx;
-        pz_u256 k;
-        pz_ge pub;
-        if (!e1_node(pl, i, &c, &idx) || !electrum1_key(secexp, mpk, c, idx, &k) || !pz_ec_mul_g(&pub, &k)) continue;
-        pz_u256_to_be(&k, priv[i]);
+        sh_u256 k;
+        sh_ge pub;
+        if (!e1_node(pl, i, &c, &idx) || !electrum1_key(secexp, mpk, c, idx, &k) || !sh_ec_mul_g(&pub, &k)) continue;
+        sh_u256_to_be(&k, priv[i]);
         key_forms(&pub, &k, tg, -1, h[i]);
     }
 }
@@ -1030,16 +1030,16 @@ int sh_electrum1_check(const uint8_t secexp[32], const sh_plan *pl, const sh_tar
     if (!electrum1_mpk(secexp, mpk)) return 0;
     for (int i = 0; i < pl->n; i++) {
         uint32_t c, idx;
-        pz_u256 k;
-        pz_ge pub;
-        if (!e1_node(pl, i, &c, &idx) || !electrum1_key(secexp, mpk, c, idx, &k) || !pz_ec_mul_g(&pub, &k)) continue;
+        sh_u256 k;
+        sh_ge pub;
+        if (!e1_node(pl, i, &c, &idx) || !electrum1_key(secexp, mpk, c, idx, &k) || !sh_ec_mul_g(&pub, &k)) continue;
         uint8_t h[SH_NFORMS][SH_HLEN];
         key_forms(&pub, &k, NULL, -1, h);
         for (int f = 0; f < SH_NFORMS; f++) {
             if (!form_needed(tg, f, -1)) continue;
             for (int t = sh_targets_find(tg, h[f], f, 0); t >= 0 && nh < maxhits; t = sh_targets_find(tg, h[f], f, t + 1)) {
                 hits[nh] = (sh_hit){ 0, i, t, f, f != SH_FORM_UNCOMP, {0} };
-                pz_u256_to_be(&k, hits[nh].priv);
+                sh_u256_to_be(&k, hits[nh].priv);
                 nh++;
             }
         }

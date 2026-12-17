@@ -30,8 +30,6 @@ The commercial license is a separate agreement with me and replaces the terms ab
 Material from other sources
 ---------------------------
 
-lib/pzcore        the elliptic-curve and hash core of pzsolve (https://github.com/boulayo/bitcoin-puzzle-solver), by the
-                  same author and under the same license; lib/pzcore/README.md says how it differs from the original.
 src/wordlist.h, src/wordlists_more.h
                   the word lists of BIP 39 (https://github.com/bitcoin/bips, bip-0039) and the word list of Electrum 1.x
                   (https://github.com/spesmilo/electrum, MIT license), copied through the Python package bip_utils (MIT

@@ -9,8 +9,7 @@
 #define SH_MODEL_H
 
 #include "core.h"
-
-typedef unsigned __int128 sh_u128;
+#include "crypto/defs.h"         /* sh_u128 */
 
 #define SH_MAXCLASS 24
 #define SH_MAXPIN 16          /* switches of a `free` order */

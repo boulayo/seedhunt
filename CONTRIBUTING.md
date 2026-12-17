@@ -30,7 +30,7 @@ For anything larger than a small fix, open an issue first so we can agree on the
 | `src/sha512.c`, `src/hash16.c`, `src/ecmul8.c` | the vector routines: PBKDF2 on 4 and 8 lanes, hash160 on 16, k*G on 8 |
 | `src/gpu.c`, `kernels/` | graphics cards through OpenCL and CUDA, and the kernel they run (`make kernels` embeds it) |
 | `src/weakgen.c`, `src/unicode.c`, `src/ui.c` | weak generators, the normal forms of a passphrase, the report of a run |
-| `lib/pzcore/` | the elliptic-curve and hash core |
+| `src/crypto/` | secp256k1 (field, points, k*G), SHA-256, RIPEMD-160, Base58 and bech32 addresses |
 | `tests/` | `test_seedhunt.py` compares every command with independent implementations, `test_examples.py` plants phrases in the recipes and campaigns, `test_robustness.py` feeds the program wrong input, `test_docs.py` checks the guides; `reference.py` is the independent route they share |
 | `tools/` | the scripts that write generated sources (word lists, Unicode tables, kernels), and `outline.py` |
 | `docs/`, `examples/`, `campaigns/` | the guides, the recipes, the complete searches |

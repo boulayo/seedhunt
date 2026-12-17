@@ -5,10 +5,10 @@
 #ifndef SH_ECMUL8_H
 #define SH_ECMUL8_H
 
-#include <pzcore/ec.h>
+#include "crypto/ec.h"
 #include <stdbool.h>
 
-/* Every function below is compiled for AVX-512: call none of them on a CPU without AVX-512 IFMA (pz_cpu_has_ifma), not even
+/* Every function below is compiled for AVX-512: call none of them on a CPU without AVX-512 IFMA (sh_cpu_has_ifma), not even
  * the first two.  Outside core.c, ask sh_core_ec8_ready() instead. */
 /* true when the table is built */
 bool sh_ecmul8_available(void);
@@ -23,6 +23,6 @@ bool sh_ecmul8_fastest(void);
 int sh_ecmul8_window(void);
 size_t sh_ecmul8_table_bytes(void);
 /* out[l] = k[l] * G for l = 0..7; every k must be in [1, n-1] */
-void sh_ecmul8(pz_ge out[8], const pz_u256 k[8]);
+void sh_ecmul8(sh_ge out[8], const sh_u256 k[8]);
 
 #endif
