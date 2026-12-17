@@ -9,8 +9,8 @@
 #   windows   that seedhunt.exe on a real Windows machine: self-test and every test; then a build from the sources
 #             with the gcc of the runner (build.ps1) and its self-test
 #   release   only for a tag: a zip with seedhunt.exe and a tar.gz with the Linux seedhunt, each with the guides, the
-#             campaigns and the examples, attached to a GitHub release whose notes are the section of CHANGELOG.md for
-#             that version
+#             campaigns and the examples, attached to the GitHub release of the tag (made here when there is none yet,
+#             with the section of CHANGELOG.md for that version as its notes)
 name: CI
 
 on:
@@ -157,4 +157,12 @@ jobs:
       - name: GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" seedhunt-*.zip seedhunt-*.tar.gz SHA256SUMS --title "seedhunt ${GITHUB_REF_NAME#v}" --notes-file notes.md
+        run: |
+          # A release made on the web page (which also makes the tag) gets the files; its notes are kept, or are the
+          # section of CHANGELOG.md when it has none.  Without one, the release is made here.
+          if body=$(gh release view "$GITHUB_REF_NAME" --json body --jq .body); then
+            gh release upload "$GITHUB_REF_NAME" seedhunt-*.zip seedhunt-*.tar.gz SHA256SUMS --clobber
+            if [ -z "$(printf %s "$body" | tr -d '[:space:]')" ]; then gh release edit "$GITHUB_REF_NAME" --notes-file notes.md; fi
+          else
+            gh release create "$GITHUB_REF_NAME" seedhunt-*.zip seedhunt-*.tar.gz SHA256SUMS --title "seedhunt ${GITHUB_REF_NAME#v}" --notes-file notes.md
+          fi
