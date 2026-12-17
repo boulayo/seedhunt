@@ -1211,7 +1211,8 @@ end
         pathlib.Path(tmp, "pl.model").write_text(text, encoding="utf-8")
         f = pathlib.Path(tmp, "FOUND_pl.txt")
         if f.exists(): f.unlink()
-        rc, out, err = run("run", "pl.model", "--gpu", "off", "--journal", "none", "--found", "FOUND_pl.txt", "--tune", "none", "--ui", "lines", cwd=tmp)
+        # Electrum 1.x stretches every phrase 100,000 times: under the sanitizers on a slow runner this run takes minutes
+        rc, out, err = run("run", "pl.model", "--gpu", "off", "--journal", "none", "--found", "FOUND_pl.txt", "--tune", "none", "--ui", "lines", cwd=tmp, timeout=1800)
         ft = f.read_text(encoding="utf-8") if f.exists() else ""
         if f.exists(): f.unlink()
         return rc == 10 and (mn_ in ft or unicodedata.normalize("NFKD", mn_) in ft) and all(m_ in ft for m_ in must), (rc, err[-300:], ft[-400:])
