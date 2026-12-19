@@ -45,7 +45,7 @@ static const char USAGE[] =
     "this machine\n"
     "  selftest                 check the fast paths against the reference vectors\n"
     "  gpus                     list the graphics cards\n"
-    "  tune [MODEL]             measure this machine and save the best configuration (`run` does it the first time)\n"
+    "  tune [MODEL]             measure this machine and save the best configuration (`run`: once per machine)\n"
     "  bench                    the speed of the parts of this machine, one by one\n"
     "for the author of a model\n"
     "  ids MODEL                the id of every unit: compare two versions of a model to see what a journal keeps\n"
@@ -725,7 +725,8 @@ static bool device_check(sh_gpu *g)
     return sh_gpu_pbkdf2(g, p, 64, b) && !memcmp(a, b, sizeof a);
 }
 
-/* what the tuning was made on: processor, logical processors, devices, program version.  One line. */
+/* what the tuning was made on: processor, logical processors, devices.  One line.  Not the version of the program: a new
+ * version does not make the machine another one (`seedhunt tune MODEL` measures again by hand). */
 static void machine_signature(char *out, size_t cap)
 {
     char brand[64] = "unknown processor";
@@ -743,12 +744,16 @@ static void machine_signature(char *out, size_t cap)
     }
     (void)b; (void)c; (void)d;
 #endif
-    size_t l = (size_t)snprintf(out, cap, "seedhunt %s | %s | %d logical processors", VERSION, brand, ncpu());
+    size_t l = (size_t)snprintf(out, cap, "%s | %d logical processors", brand, ncpu());
     sh_gpu_info gi;
     for (int i = 0; l < cap && sh_gpu_describe(i, &gi); i++) l += (size_t)snprintf(out + l, cap - l, " | %d %.100s", i, gi.name);
     for (int i = 0; l < cap && sh_gpu_cuda_describe(i, &gi); i++) l += (size_t)snprintf(out + l, cap - l, " | cuda%d %.100s", i, gi.name);
     for (char *q = out; *q; q++) if (*q == '\n' || *q == '\r') *q = ' ';
 }
+
+/* the same machine: signatures equal once the version that files of 1.0.0 begin with ("seedhunt 1.0.0 | ") is left out */
+static const char *without_version(const char *sig) { return !strncmp(sig, "seedhunt ", 9) && strstr(sig, " | ") ? strstr(sig, " | ") + 3 : sig; }
+static bool same_machine(const char *a, const char *b) { return !strcmp(without_version(a), without_version(b)); }
 
 /* the measurements of a file, oldest first */
 static int tune_read_all(const char *path, tune_cfg *t)
@@ -798,12 +803,13 @@ static bool tune_write(const char *path, const tune_cfg *t, bool alone)
 {
     tune_cfg all[TUNE_MAX + 1];
     int n = alone ? 0 : tune_read_all(path, all), k = 0;
-    for (int i = 0; i < n; i++) if (!strcmp(all[i].machine, t->machine) && all[i].keys != t->keys) all[k++] = all[i];
+    for (int i = 0; i < n; i++) if (same_machine(all[i].machine, t->machine) && all[i].keys != t->keys) all[k++] = all[i];
     all[k++] = *t;
     FILE *f = fopen(path, "wb");
     if (!f) return false;
     fprintf(f, "# seedhunt tuning: what was measured on this machine, for each number of keys a plan derives from a seed.\n"
-               "# `run`, `plan` and `where` read it.  After changing hardware, drivers or power settings: `seedhunt tune MODEL`.\n"
+               "# `run`, `plan` and `where` read it, for any model and any version of the program.  To measure again (new drivers,\n"
+               "# other power settings, a plan with many more keys): `seedhunt tune MODEL`.\n"
                "machine %s\n", t->machine);
     for (int i = 0; i < k; i++) fprintf(f, "keys %d\ngpu %s\nthreads %d\nrate %.0f\nec8 %d\nhash16 %d\n", all[i].keys, all[i].gpu, all[i].threads, all[i].rate, all[i].ec8, all[i].h16);
     return fclose(f) == 0;
@@ -1052,8 +1058,9 @@ static const char *model_paths(const sh_model *m, int *keys)
 
 static bool given(int argc, char **argv, const char *name) { return opt(argc, argv, name, NULL) != NULL; }
 
-/* Finds the tuning to use for a model: the saved one when it was made on this machine, a new one when `measure` allows
- * and nothing on the command line fixes the configuration.  False only when a measurement was interrupted. */
+/* Finds the tuning to use for a model: the saved one when it was made on this machine, whatever model it was measured with
+ * (the nearest number of keys a seed); a new one only when this machine has none, `measure` allows it and nothing on the
+ * command line fixes the configuration.  False only when a measurement was interrupted. */
 static bool tune_resolve(int argc, char **argv, const sh_model *m, bool measure)
 {
     const char *path = opt(argc, argv, "--tune", tune_file());
@@ -1064,11 +1071,11 @@ static bool tune_resolve(int argc, char **argv, const sh_model *m, bool measure)
     if (!strcmp(path, "none")) return true;
     tune_cfg t;
     machine_signature(sig, sizeof sig);
-    bool have = tune_read(path, keys, &t), mine = have && !strcmp(t.machine, sig);
+    bool have = tune_read(path, keys, &t), mine = have && same_machine(t.machine, sig);
     bool fixed = given(argc, argv, "--gpu") || given(argc, argv, "--threads") || given(argc, argv, "--rate");
-    if (measure && !fixed && (!mine || t.keys != keys)) {
+    if (measure && !fixed && !mine) {
         printf("%s: measuring this machine first (a few minutes, once)\n(--tune none, or any of --gpu, --threads, --rate, skips it)\n",
-               !have ? "no tuning yet" : !mine ? "the saved tuning is for another machine or version" : "no tuning yet for a plan with this many keys a seed");
+               !have ? "no tuning yet" : "the saved tuning is for another machine");
         if (!tune_measure(paths, path, atof(opt(argc, argv, "--tune-secs", "8")), ncpu(), 131072, atof(opt(argc, argv, "--tune-loss", "3")) / 100, &t)) {
             if (!t.failed) return false;                    /* interrupted */
             printf("carrying on with the defaults of every option\n\n");
@@ -1078,7 +1085,7 @@ static bool tune_resolve(int argc, char **argv, const sh_model *m, bool measure)
         mine = true;
     }
     if (!mine) {
-        if (have) fprintf(g_notes, "note: the tuning in %s is for another machine or version: not used (`seedhunt tune MODEL` measures this one)\n", path);
+        if (have) fprintf(g_notes, "note: the tuning in %s is for another machine: not used (`seedhunt tune MODEL` measures this one)\n", path);
         return true;
     }
     g_tune = t;
@@ -1149,7 +1156,7 @@ static bool load(int argc, char **argv, sh_model *m, sh_units *us, sh_costs *c, 
         model_paths(m, &keys);
         char line[1700];
         snprintf(line, sizeof line, "tuning from %s: --gpu %s  --threads %d  --rate %.0f%s", opt(argc, argv, "--tune", tune_file()), g_tune.gpu, g_tune.threads, g_tune.rate,
-                 keys != g_tune.keys ? "  (measured with other paths)" : "");
+                 keys != g_tune.keys ? "  (measured with other paths; `tune MODEL` measures these)" : "");
         sh_fit(line, SH_WIDTH);
         fprintf(g_notes, "%s\n", line);
     }

@@ -8,7 +8,8 @@ __pycache__/
 *.pyc
 
 # the state of a search: never in a repository (a journal is hours of work, FOUND.txt holds a private key)
-journals/
+**/journals/*
+!**/journals/README.md
 *.journal
 *.tune
 FOUND*.txt

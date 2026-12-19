@@ -4,6 +4,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); ver
 [Semantic Versioning](https://semver.org/). A version that changes the names of the units of a search, and so what a
 journal keeps, says so here.
 
+## [Unreleased]
+
+- A machine is measured once: the tuning serves every model and every version of the program on the same machine.
+  A plan that derives another number of keys a seed uses the nearest measurement and says so; `seedhunt tune MODEL`
+  measures again by hand. Tunings saved by 1.0.0 are kept.
+- The folder `journals/` comes with the program, empty, so that it is there before the first search.
+- A model that is not found is told with the campaigns that are there.
+
 ## [1.0.0] - 2026-12-16
 
 First public release.

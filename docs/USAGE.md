@@ -165,7 +165,7 @@ program installed where it cannot write, or a disk shared by several machines). 
 
 | | |
 |---|---|
-| `journals/` | the progress of every search, one journal per puzzle |
+| `journals/` | the progress of every search, one journal per puzzle; the folder comes with the program, empty |
 | `FOUND.txt` | the hits (`--found FILE` for another place) |
 | `seedhunt.tune` | the configuration measured on this machine |
 
@@ -215,10 +215,10 @@ writes one journal out of several (never over an existing file).
 seedhunt tune MODEL
 ```
 
-measures this machine with the paths of the model and saves the result in `seedhunt.tune`; `run` does it by itself the
-first time. It decides which fast paths of the processor pay, which graphics cards to use and with which sizes, and
-how many threads: the fewest that lose at most 3% against the fastest (`--tune-loss`), because a processor that works
-less runs cooler.
+measures this machine with the paths of the model and saves the result in `seedhunt.tune`; `run` does it by itself
+the first time on a machine. It decides which fast paths of the processor pay, which graphics cards to use and with
+which sizes, and how many threads: the fewest that lose at most 3% against the fastest (`--tune-loss`), because a
+processor that works less runs cooler.
 
 ```text
   the whole pipeline, 1 s each:
@@ -229,11 +229,12 @@ tuned:  --gpu off  --threads 3  --rate 16102
 ```
 
 Every command that reads a model uses the file; an option on the command line comes first, and any of `--gpu`,
-`--threads`, `--rate` (or `--tune none`) skips the measurement. The file is tied to the machine and to the version of
-the program, and holds one measurement for each number of keys a plan derives from a seed: `run` measures again on
-another machine, after a card appears or disappears, after an update of the program, and for a plan with a number of
-keys not measured yet. `tune` starts the file afresh: run it by hand after a driver update or a change of power
-settings.
+`--threads`, `--rate` (or `--tune none`) skips the measurement. The file is tied to the machine (processor and
+cards), not to the model or to the version of the program: `run` measures by itself only on a machine that has no
+tuning yet, or after a card appears or disappears. A model whose plan derives another number of keys a seed uses the
+measurement made with the nearest number, and says so (`measured with other paths`). `tune MODEL` measures again by
+hand, with the paths of that model, and starts the file afresh: run it after a driver update, a change of power
+settings, or for a model whose plan derives many more keys than the one measured.
 
 - `seedhunt gpus` lists the cards; `--gpu` takes `auto` (the first), `all`, `off`, or names from that list (`0,1`).
   `tune` measures every card whatever `--gpu` says.

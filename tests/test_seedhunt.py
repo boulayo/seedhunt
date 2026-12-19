@@ -584,7 +584,7 @@ void elsewhere 1
     check("tune: plan takes speed and threads from the saved tuning; the command line comes first; --tune none ignores it",
           rc1 == 0 and "tuning from t.tune" in out1 and used in out1 and "at 1234 seeds/s on 2 threads" in out2 and "at 75000 seeds/s" in out3 and "tuning from" not in out3,
           (out1[:300], used))
-    tf.write_text(tf.read_text().replace("machine seedhunt", "machine another"))
+    tf.write_text(re.sub(r"^machine ", "machine another processor ", tf.read_text(), flags=re.M))
     rc4, out4, _ = run("plan", "bip39-cpu.model", "--tune", "t.tune", cwd=tmp)
     check("tune: a tuning made on another machine is not used, and the program says so", rc4 == 0 and "another machine" in out4 and "at 75000 seeds/s" in out4, out4[:300])
     # run with nothing fixed on the command line measures first, once, and then searches with what it measured

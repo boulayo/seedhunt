@@ -147,7 +147,7 @@ jobs:
           for os in windows linux; do
             D="seedhunt-$V-$os-x86_64"
             mkdir "$D"
-            cp -r README.md LICENSE NOTICE CHANGELOG.md docs campaigns examples "$D"/
+            cp -r README.md LICENSE NOTICE CHANGELOG.md docs campaigns examples journals "$D"/
           done
           cp bin/seedhunt.exe "seedhunt-$V-windows-x86_64"/
           install -m 755 bin/seedhunt "seedhunt-$V-linux-x86_64"/

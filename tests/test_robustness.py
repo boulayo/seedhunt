@@ -289,19 +289,25 @@ with tempfile.TemporaryDirectory() as TMP:
     check("the next run says that the file already holds a hit", "already holds what an earlier run found" in out, (rc, out[-300:]))
 
     # ---------------------------------------------------------------------------------------------- 8. the tuning
-    # one measurement for each number of keys a plan derives from a seed: a plan of another size adds its own to the file
+    # a machine is measured once: a plan of another size uses the nearest measurement of this machine; `tune` measures again
     tune = ["--tune", "sizes.tune", "--tune-secs", "0.2"]
     sizes = pathlib.Path(TMP, "sizes.tune")
     rc, out = run("tune", "--plan", "m/0/0", *tune, timeout=1800)
     one = sizes.read_text(encoding="utf-8") if rc == 0 else ""
     rc2, out2 = run("run", six, *tune, "--journal", "none", "--units", "1-1", timeout=1800)
-    two = sizes.read_text(encoding="utf-8") if rc2 == 0 else ""
-    check("a run on a plan of another size measures the machine for it and keeps both measurements",
-          rc == 0 and rc2 == 0 and "no tuning yet for a plan with this many keys" in out2 and re.findall(r"^keys (\d+)$", two, re.M) == ["3", "7"]
-          and one.split("keys 3")[1].strip() in two, (rc, rc2, out2[:300], two))
-    rc3, out3 = run("run", six, *tune, "--journal", "none", "--units", "1-1", timeout=1800)
-    check("the run after that reads its own measurement and measures nothing", rc3 == 0 and "measuring this machine" not in out3 and "tuning from" in out3
-          and "other paths" not in out3 and sizes.read_text(encoding="utf-8") == two, (rc3, out3[:300]))
+    check("a run on a plan of another size measures nothing: it takes the measurement of this machine for another plan",
+          rc == 0 and rc2 == 0 and "measuring this machine" not in out2 and "tuning from" in out2 and "other paths" in out2
+          and re.findall(r"^keys (\d+)$", one, re.M) == ["3"] and sizes.read_text(encoding="utf-8") == one, (rc, rc2, out2[:300], one))
+    rc3, out3 = run("tune", six, *tune, timeout=1800)
+    rc4, out4 = run("run", six, *tune, "--journal", "none", "--units", "1-1", timeout=1800)
+    check("`tune MODEL` measures again by hand, for the plan of that model, and the run after it uses that measurement",
+          rc3 == 0 and rc4 == 0 and re.findall(r"^keys (\d+)$", sizes.read_text(encoding="utf-8"), re.M) == ["7"] and "tuning from" in out4
+          and "other paths" not in out4 and "measuring this machine" not in out4, (rc3, rc4, out4[:300]))
+    old = sizes.read_text(encoding="utf-8")
+    sizes.write_text(re.sub(r"^machine ", "machine seedhunt 0.9.0 | ", old, flags=re.M), encoding="utf-8")
+    rc5, out5 = run("run", six, *tune, "--journal", "none", "--units", "1-1", timeout=1800)
+    check("a tuning written by another version of the program, on this machine, is used as it is",
+          rc5 == 0 and "measuring this machine" not in out5 and "tuning from" in out5 and "another machine" not in out5, (rc5, out5[:300]))
 
     # ------------------------------------------------------------------------------------ 9. Windows: a double click
     # started in a console of its own, as a double click in File Explorer starts it, the program waits for Enter before
