@@ -19,7 +19,8 @@ their stories, the rule of the coordinates on the whole article, the story of th
 the densest paragraph, phrases of more than twelve words, a count that starts at the title, a word of the article
 as the passphrase, less usual paths, one word that is not in the text at all, the words the page sets apart, one
 word a paragraph, words read by their first four letters, words of a few themes, words the pictures show, and the
-letter's phrase shifted along the list. Each is argued in the header of the model.
+letter's phrase shifted along the list. The header of the model lists them; each is argued again just before the lines
+that search it.
 
 The article is not copied here. [`texts/`](texts/) holds its **outlines**: the words of the BIP39 list in their
 order, `_7` for seven other words in between, `.` at the end of a sentence (at the end of a paragraph in the

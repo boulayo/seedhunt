@@ -43,6 +43,8 @@ target 1BoatSLRHtKNngkdXEeobR76b53LETtpyT
 #    Lists of words are written once and used with @name.  A word may be given by its form:
 #       s*  *ing  ?????  b?t*      the words that fit          ~crunh      one typing mistake away from it
 #       *                          every word                  -@list -s*  all but those
+#    Before each rule or group, say in a comment what the reading is and why it is believed: the share is argued
+#    there, and whoever runs the model (you, months later) can disagree with it.  Comments change no unit.
 
 list seen      jealous true garbage claim echo media make crunch
 # list sure    army van defense carry

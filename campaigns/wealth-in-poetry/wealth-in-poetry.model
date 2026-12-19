@@ -10,8 +10,8 @@
 # and ends: "If you've read this far, you've read every word required to access a wallet with .03 BTC" - with no key
 # for that wallet.  The second example gives a valid phrase with no funds; the first gives eleven words and "a".
 #
-# The readings, each a group with its share.  All shares are estimates, and most of the weight is on "not found by
-# counting" (the last line of the file):
+# The readings, each a group with its share, in short; each is told again in full just before the lines that search
+# it.  All shares are estimates, and most of the weight is on "not found by counting" (the last line of the file):
 #    1. worked-examples          the story of the first example, whose printed key is wrong at one place at least: the
 #                                phrases that keep 8 or more of the 11 words the key does give, those words with any
 #                                word at the eleventh place (and at one more), every twelve of its 51 words of the
@@ -69,11 +69,15 @@ plan main  m/44'/0'/0'/0/0-4
 plan other m/0'/0/0-1 m/0/0-1 m m/44'/0'/0'/1/0 m/44'/0'/1'/0/0 m/0'/0'/0'
 plan el    m/0/0-4 m/1/0
 
+# The passphrase.  The two keys give twelve words and nothing more: no passphrase is the first guess.  `unknown` is a
+# passphrase nobody can list, and is not searched; reading 8 tries the words of the article as passphrases.
 passes p
   none 0.8
   unknown 0.2
 end
 
+# How the twelve words become a wallet: BIP39 on the paths of `main` or `other`, a seed of Electrum, or a phrase picked
+# by hand whose checksum is wrong.  `other` is every scheme or path not listed here.
 schemes s
   bip39 main 0.58
   bip39 other 0.10
@@ -86,6 +90,17 @@ end
 use passes p
 use schemes s
 
+# ---------------------------------------------------------------------------------------------------------------------
+# Reading 1: the seeds are the ones of the worked examples.  They are the only texts of the article given as hiding a
+# phrase, and they were written with the page: the story of the first one describes the photograph at the top and the
+# gold ingot of the second picture.
+#   - The first example is a story with the phone key.  Applied as printed, the key gives eleven words of the list and
+#     "a", which is not one: the key is wrong at one place at least.  The rules keep the phrases that agree with 8 or
+#     more of the eleven places it gets right; take the eleven words with any word where it points at "a" (and, on
+#     top of that, one more of them open); or take every twelve of the 51 words of the list in the story, in its order.
+#   - The second example is a letter with the key of the coordinates: its phrase is valid and holds no funds.  The rule
+#     takes every twelve of the 38 words of the list in the letter, in its order.
+#   - What is left: both stories together, or phrases of more words (readings 5 and 6).
 group worked-examples 0.08
   rule story-key-nearly-right 0.20      # at least 8 of the 11 places the printed key gets right
   subsequence 1 with 8 of 2 6 9 18 22 25 45 70 86 100 116 _ faint _ across _ lonely _ make scale hard _2 . _2 walk _2 gate _3 camera over _ shoulder _ prepare _ enter _ old palace . _ door _ open easily _2 walk into _3 adult _ sight . _ place _ camera _2 table _3 work _3 waste . _2 dust off _ ancient board game _4 eye . _4 cupboard _4 gold medal . upon _3 notice _2 that _2 resemble _2 language . _6 hope that this _ make _2 good enough payment _2 border . any _ will _ .
@@ -113,6 +128,9 @@ group worked-examples 0.08
   void both-stories-together-or-more-words 0.05
 end
 
+# Reading 2: the key of the coordinates used on the whole article, not on a story written for it: any landmark, any
+# starting word.  The i-th word of the phrase lies in the i-th run of ten words, counted on the whole article, on its
+# paragraphs alone, or with the hyphenated words taken apart.
 group coordinates-anywhere 0.02
   rule step-of-ten 1
   subsequence 0.60 step 10 "texts/article.txt"
@@ -121,6 +139,13 @@ group coordinates-anywhere 0.02
   end
 end
 
+# Reading 3: "Only you know which story contains your wealth".  The story of the grandfather (ten paragraphs, 571 words,
+# 110 of them words of the list) is the article's own story, read by a rule the article does not print:
+#   - one-word-a-sentence      a word from each of twelve sentences in a row
+#   - close-together           never more than fifteen words between two words of the phrase
+#   - salient-words            the forty words of the list that stand out in it (rare, said once, on the theme)
+#   - phone-from-a-paragraph   the phone key of the first example, the count starting at one of its paragraphs
+# The void share is the same story counted by a rule nobody can guess.
 group grandfather-story 0.02
   rule one-word-a-sentence 0.12         # twelve sentences in a row, a word from each
   subsequence 1 sentences 0 "texts/story.txt"
@@ -142,6 +167,9 @@ group grandfather-story 0.02
   void its-words-with-no-rule-to-count-them 0.68
 end
 
+# Reading 4: the densest paragraph.  "Imagine migrating from your home ..." has 36 words of the list in 95, twice as
+# many as the rest of the article: a paragraph written around words that had to be there.  Also one word a sentence
+# over the whole article, and the salient words of the whole article.
 group article 0.01
   rule imagine 0.45                     # "Imagine migrating from your home ...": 36 words of the list in 95
   subsequence 1 _4 home _3 country _3 away . _3 cash _ gold you use _ local _ exchange _3 . you _8 seed _ into _ story destroy _4 travel _3 country _ any evidence _2 net worth . when you arrive you can _5 story _ exchange _2 local _ . _3 you sell _ you can start _2 life _3 loan _2 credit .
@@ -170,6 +198,7 @@ schemes far-paths              # the share of the group below is what `other 0.1
   bip39 wide 1
 end
 
+# the passphrases of reading 8: a word of the article, or two of them, with or without a space between
 passes read-in-the-article
   file "texts/vocabulary.txt" 0.25
   combine 0.20 "texts/vocabulary.txt" "texts/vocabulary.txt" sep " "
@@ -177,6 +206,8 @@ passes read-in-the-article
   unknown 0.45
 end
 
+# Reading 5: "sent as a letter, carried as a notebook, or both": a phrase of 24 words, twelve in each example.  Any
+# twelve words of the story followed by the twelve of the letter's phrase, or the letter's phrase first.
 group two-halves 0.015
   use schemes whole
   rule notebook-then-letter 0.60
@@ -189,6 +220,9 @@ group two-halves 0.015
   end
 end
 
+# Reading 6: more than twelve words.  The article says a key can be "two or three phone numbers": three numbers are 36
+# digits, the places of eighteen words (or fifteen).  The story under the phone key for 18 and 15 words; the letter
+# for 15, 18, 21 and 24 words; the rule of the coordinates on the article, and any words of the story, for fifteen.
 group longer-phrases 0.010
   use schemes whole
   rule story-three-phone-numbers 0.30   # eighteen words, their places written in 36 digits
@@ -226,6 +260,8 @@ group longer-phrases 0.010
   void eighteen-and-more-elsewhere 0.24
 end
 
+# Reading 7: "you've read every word" begins at the title.  The rule of the coordinates counted from the title of the
+# page, without and with the caption of the first picture, not from the first paragraph.
 group from-the-title 0.004
   rule step-of-ten-from-the-title 1
   subsequence 0.6 step 10 "texts/page.txt"
@@ -233,6 +269,8 @@ group from-the-title 0.004
   end
 end
 
+# Reading 8: the phrases the two keys give are right, and the prize is behind a passphrase: a word of the article, or
+# two.  The letter's phrase, and the story's phrase with its eleventh word open.
 group with-a-passphrase 0.006
   use passes read-in-the-article
   use schemes whole
@@ -244,6 +282,8 @@ group with-a-passphrase 0.006
   end
 end
 
+# Reading 9: the cheapest readings again, on the less usual paths of `wide`: addresses 5 to 19, the change chain,
+# the second and third accounts, the first wallets that did not follow BIP44.
 group other-paths 0.006
   use schemes far-paths
   rule far-story-key-nearly-right 0.30
@@ -264,6 +304,10 @@ end
 # readings 10 to 12.  The whole article under the rule of the coordinates with one free word is 25 days of work at
 # 173,000 seeds a second, and comes last.
 
+# Reading 10: the first key points at "a", which is not a word of the list.  If the prize was hidden with the same kind
+# of slip, eleven words follow a rule and one is any of the 2048 words (`any 1`).  The first key with nine places of
+# eleven right; the second key with ten of twelve; the rule of the coordinates on the grandfather's story, on the
+# letter, on the first example, and last on the whole article.
 group one-word-off-the-text 0.010
   rule story-key-nine-and-one 0.30        # nine or more of the eleven places the first key gets right, and one word that is anywhere
   subsequence 1 any 1 with 9 of 2 6 9 18 22 25 45 70 86 100 116 _ faint _ across _ lonely _ make scale hard _2 . _2 walk _2 gate _3 camera over _ shoulder _ prepare _ enter _ old palace . _ door _ open easily _2 walk into _3 adult _ sight . _ place _ camera _2 table _3 work _3 waste . _2 dust off _ ancient board game _4 eye . _4 cupboard _4 gold medal . upon _3 notice _2 that _2 resemble _2 language . _6 hope that this _ make _2 good enough payment _2 border . any _ will _ .
@@ -285,12 +329,16 @@ group one-word-off-the-text 0.010
   end
 end
 
+# Reading 11: the words the page sets apart from its text - captions, pull quotes, bold: 52 words of the list in the
+# order of the page, every twelve of them.
 group set-apart 0.002
   rule captions-quotes-bold 1
   subsequence 1 photo network have used since method wealth short few example private key seed phrase can best enable safe people used century history what seed into develop people around world library seed list seed body such poem story letter story phone number letter beauty that they sight this word access good best
   end
 end
 
+# Reading 12: three cheap checks nobody had run.  The letter's phrase with one or two of its words wrong; its twelve
+# words in another order; the rule of the coordinates on the article read from its last word to its first.
 group cheap-and-not-yet-tried 0.002
   rule letter-two-words-wrong 0.30        # the phrase of the letter, one or two of its words any word of the list
   table top 79                            # 1 phrase as it is, 12 lines with one word open, 66 with two
@@ -328,6 +376,10 @@ end
 # the list of each paragraph; first10words the words of the list among its first ten words; theme its words of the
 # fields of meaning below.
 
+# Reading 13: one word a paragraph.  An author who places a random phrase in "the story" a word a paragraph: the opening
+# of the page (title, subtitle, the two captions, the nine paragraphs of the grandfather's story) has thirteen units
+# with words of the list, one more than twelve.  Then the whole body, with a rule of place inside each paragraph (the
+# first or the last word of the list, one of the first ten words, the word of the theme), or twelve chosen paragraphs.
 group one-word-a-paragraph 0.006
   rule opening-twelve-units 0.50          # the title, the subtitle, the two captions and the nine paragraphs of the
                                           # grandfather's story are thirteen units with words of the list: twelve of
@@ -405,7 +457,8 @@ group one-word-a-paragraph 0.006
   end
 end
 
-# BIP39 says four letters are enough to know a word, and the metal plates of the fourth picture keep only those.
+# Reading 14: the four-letter rule.  BIP39 says four letters are enough to know a word, and the metal plates of the
+# fourth picture keep only those.
 # Read that way ("freshwater" holds fresh, "anglers" angle) 46% of the words of the article are words of the list,
 # not 24%.  The poem of the null cipher reaches 75% (18 of 24), but its words were chosen for their third letters.
 group four-letter-rule 0.003
@@ -424,8 +477,9 @@ group four-letter-rule 0.003
   void other-keys-on-the-four-letters 0.20
 end
 
-# The author choosing twelve words of his own text, all of them of a few fields of meaning (wealth, hiding, journey,
-# family, writing, war, China, justice), each word once, in the order of the text.
+# Reading 15: fields of meaning.  The author choosing twelve words of his own text, all of them of a few fields
+# (wealth, hiding, journey, family, writing, war, China, justice), each word once, in the order of the text.  The
+# story with all its fields; one field; two fields; the words between quotation marks and brackets.
 group fields-of-meaning 0.002
   rule the-story 0.25
   subsequence 1 "texts/fields-story-all.txt"
@@ -453,7 +507,8 @@ group fields-of-meaning 0.002
   end
 end
 
-# The six pictures, two words each, in the order of the page; or the pictures and the six headings, one word each.
+# Reading 16: the pictures.  The six pictures, two words each, in the order of the page; or the pictures and the six
+# headings, one word each.  The lists are the words of the list a picture shows, as a reader would name them.
 list pic1 bird flock sunset fly
 list pic2 gold coin boat shoe
 list pic3 cash paper ten august
@@ -475,10 +530,15 @@ group pictures 0.0005
   end
 end
 
+# Reading 17: letters and numbers.  The letter's phrase moved along the list: every word K places further, the same K
+# for all (a Caesar shift on the 2048 words).  Acrostics, the first letters of words, the rules of the Steganographia,
+# the Ave Maria cipher, chains of letters and the numbers of the article and of the banknote were read too: they gave
+# nothing that can be counted, and only this line is kept.
 group letters-and-numbers 0.0005
   rule letter-shifted-along-the-list 1    # every word of the letter's phrase K places further in the list (mod 2048)
   phrase 1 * +1748 +1238 +1617 +1147 +2001 +533 +1112 +181 +587 +1138 +1750
   end
 end
 
+# What no reading above holds: a key that was never published, or a phrase that no count of words in the article gives.
 void key-never-published-or-not-found-by-counting 0.803

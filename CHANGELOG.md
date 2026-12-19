@@ -14,6 +14,8 @@ journal keeps, says so here.
 - "Securing Wealth in Poetry", fifth version of the model: one word a paragraph, words read by their first four
   letters, words of a few themes, the pictures, the letter's phrase shifted along the list, and a little more weight
   on the worked examples. Every unit of the fourth version keeps its name: a journal goes on.
+- The campaign models tell each reading in plain words just before the lines that search it; comments change no
+  unit.
 
 ## [1.0.0] - 2026-12-16
 

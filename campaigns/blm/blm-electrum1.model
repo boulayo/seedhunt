@@ -91,6 +91,9 @@ use orders e1
 use passes none
 use schemes old
 
+# The reading: moon and tower in, subject and real very likely, and the words written large that are not BIP39 words
+# (breathe, stop, new, pay): under this reading that is why they are there.  The rest from the author's sentences and
+# the written words, the micro-text last.  A tenth of the share; the other words of the old list are not searched.
 group electrum1 0.01
   rule e1-text 0.10
     pick all from moon tower
