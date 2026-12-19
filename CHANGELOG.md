@@ -11,6 +11,9 @@ journal keeps, says so here.
   measures again by hand. Tunings saved by 1.0.0 are kept.
 - The folder `journals/` comes with the program, empty, so that it is there before the first search.
 - A model that is not found is told with the campaigns that are there.
+- "Securing Wealth in Poetry", fifth version of the model: one word a paragraph, words read by their first four
+  letters, words of a few themes, the pictures, the letter's phrase shifted along the list, and a little more weight
+  on the worked examples. Every unit of the fourth version keeps its name: a journal goes on.
 
 ## [1.0.0] - 2026-12-16
 

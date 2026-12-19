@@ -14,15 +14,17 @@ of that wallet. The address is `1K4ezpLybootYF23TM4a8Y4NyP7auysnRo`.
 
 ## What the model reads
 
-[`wealth-in-poetry.model`](wealth-in-poetry.model) holds twelve groups of readings: the two worked examples and
+[`wealth-in-poetry.model`](wealth-in-poetry.model) holds seventeen groups of readings: the two worked examples and
 their stories, the rule of the coordinates on the whole article, the story of the grandfather sentence by sentence,
 the densest paragraph, phrases of more than twelve words, a count that starts at the title, a word of the article
-as the passphrase, less usual paths, one word that is not in the text at all, and the words the page sets apart.
-Each is argued in the header of the model.
+as the passphrase, less usual paths, one word that is not in the text at all, the words the page sets apart, one
+word a paragraph, words read by their first four letters, words of a few themes, words the pictures show, and the
+letter's phrase shifted along the list. Each is argued in the header of the model.
 
 The article is not copied here. [`texts/`](texts/) holds its **outlines**: the words of the BIP39 list in their
-order, `_7` for seven other words in between, `.` at the end of a sentence. That is all a `subsequence` rule needs,
-and [`tools/outline.py`](../../tools/outline.py) makes one from any text. `texts/vocabulary.txt` is the list of the
+order, `_7` for seven other words in between, `.` at the end of a sentence (at the end of a paragraph in the
+outlines named `paragraphs-*` and `opening-*`). That is all a `subsequence` rule needs, and
+[`tools/outline.py`](../../tools/outline.py) makes one from any text. `texts/vocabulary.txt` is the list of the
 different words of the article, in alphabetical order: the passphrases of one reading.
 
 ## Running it
@@ -32,17 +34,17 @@ seedhunt plan wealth-in-poetry
 ```
 
 ```text
-4897 units hold 9.8436% of the probability, 96.9% of what the readings hold
-(the readings hold 10.1569% of everything: the rest cannot be searched at all)
-time for these units: 51.9 d at 75000 seeds/s on 4 threads; the rest is beyond the horizon (--horizon)
+5184 units hold 10.9681% of the probability, 95.0% of what the readings hold
+(the readings hold 11.5427% of everything: the rest cannot be searched at all)
+time for these units: 31.7 d at 75000 seeds/s on 4 threads; the rest is beyond the horizon (--horizon)
 
 probability covered as time goes by (units in the order they run):
-  1 hour      3.20336%   (4520 units finished)
-  1 day       6.47952%   (4701 units finished)
-  1 week      9.23785%   (4808 units finished)
+  1 hour      3.69976%   (4695 units finished)
+  1 day       7.15248%   (4923 units finished)
+  1 week     10.35357%   (5062 units finished)
 ```
 
-Nine tenths of the model's belief are on "not found by counting words": nothing says that the phrase can be derived
+Eight tenths of the model's belief are on "not found by counting words": nothing says that the phrase can be derived
 from the article at all. What can be counted is cheap: two thirds of it are covered in a day.
 
 ```bash

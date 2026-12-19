@@ -121,7 +121,8 @@ with tempfile.TemporaryDirectory() as TMP:
 
     # ------------------------------------------------------------------------------------------------ 2. the campaigns
     for name, marks in (("template", ["order-known-holes"]), ("low-entropy", ["milk-sad", "hash-of-number"]),
-                        ("wealth-in-poetry", ["story-key-nearly-right", "step-of-ten", "letter-two-words-wrong"]),
+                        ("wealth-in-poetry", ["story-key-nearly-right", "step-of-ten", "letter-two-words-wrong", "opening-twelve-units",
+                                              "the-poem", "two-fields", "two-words-a-picture", "letter-shifted-along-the-list"]),
                         ("blm", ["sectors", "skeleton", "text-moon13", "milk-sad"]), ("blm/blm-electrum1", ["e1-text"])):
         rc, out = run("plan", name, *QUIET, "--top", "1")
         check(f"campaign model {name}: loads, and defines nothing it does not use", rc == 0 and all(m in out for m in marks) and "never used" not in out, out[-300:])
@@ -175,6 +176,11 @@ with tempfile.TemporaryDirectory() as TMP:
     # ... and the key of the letter as it is, behind a passphrase that is a word of the article
     vocabulary = (ROOT / "campaigns" / "wealth-in-poetry" / "texts" / "vocabulary.txt").read_text(encoding="utf-8").split()
     planted("wealth-in-poetry", "letter-key", " ".join(letter), vocabulary[len(vocabulary) // 3], "m/44'/0'/0'/0/0", "bip39/main")
+    # ... and two words for each of the six pictures of the page, in the order of the page
+    pictures = [["bird", "flock", "sunset", "fly"], ["gold", "coin", "boat", "shoe"], ["cash", "paper", "ten", "august"],
+                ["device", "card", "metal", "steel"], ["letter", "hidden", "secret", "hand"], ["book", "magic", "title", "key"]]
+    planted("wealth-in-poetry", "two-words-a-picture", first_valid(itertools.product(*[p for p in pictures for _ in (0, 1)])), "", "m/44'/0'/0'/0/4",
+            "bip39/main")
 
     # Low entropy, against an address that is not the one the model names
     planted("low-entropy", "small-number", str(Bip39MnemonicGenerator().FromEntropy(bytes(14) + b"\xbe\xef")), "", "m/44'/0'/0'/0/1")

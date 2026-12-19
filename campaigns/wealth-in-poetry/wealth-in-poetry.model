@@ -31,6 +31,20 @@
 #   11. set-apart                captions, pull quotes and bold: 52 words of the list in the order of the page
 #   12. cheap-and-not-yet-tried  the letter's phrase with two words wrong (`table`), its twelve words in any order, the
 #                                rule of the coordinates on the article read from its last word (`backwards`)
+#   13. one-word-a-paragraph     a word a paragraph: the title, the subtitle, the captions and the grandfather's story
+#                                as thirteen units; a fixed place (first, last) in twelve paragraphs in a row; one of the
+#                                first ten words; the word of the theme
+#   14. four-letter-rule         BIP39 needs only four letters (the metal plates of the fourth picture keep those): the
+#                                article read with the word of the list each word begins with
+#   15. fields-of-meaning        twelve words of the text, all of a few themes (wealth, hiding, journey, family, writing)
+#   16. pictures                 the six pictures, two words each, or the pictures and the headings
+#   17. letters-and-numbers      the letter's phrase moved along the list by the same step (a Caesar shift on BIP39)
+#
+# Fifth version (December 2026): readings 13 to 17, and a little more weight on the worked examples: the first
+# example's story describes the picture at the top of the page and the gold ingot of the second picture, so the
+# examples were written with the page, not apart from it.  Letters and numbers were read too - acrostics and the
+# first four letters of words, the reading rules of the Steganographia, the Ave Maria cipher, chains of letters,
+# the numbers of the article and of the banknote - and gave nothing worth a share: only reading 17 is kept.
 #
 # The texts are given by their outlines, not by their words: the words of the list in order, `_7` for seven words in
 # between, `.` at the end of a sentence (tools/outline.py makes one from a text).  Places are counted as the author
@@ -41,6 +55,10 @@
 #   texts/story.txt         the story of the grandfather: ten paragraphs, 571 words, 110 of the list
 #   texts/page.txt, page-caption.txt   the page from its title on, without and with the caption of the first picture
 #   texts/vocabulary.txt    the different words of the article, one a line: the passphrases of reading 8
+#   texts/paragraphs-*.txt, opening-*.txt   outlines where `.` ends a paragraph (or a title, a caption), not a
+#                           sentence: `sentences 0` there is one word a paragraph (reading 13, below)
+#   texts/*-stems.txt, *-four-letters.txt   each word replaced by the word of the list it begins with (reading 14)
+#   texts/fields-*.txt, quoted-and-bracketed*.txt   the words of the list of some themes, in the order of the text
 
 target 1K4ezpLybootYF23TM4a8Y4NyP7auysnRo
 
@@ -68,7 +86,7 @@ end
 use passes p
 use schemes s
 
-group worked-examples 0.07
+group worked-examples 0.08
   rule story-key-nearly-right 0.20      # at least 8 of the 11 places the printed key gets right
   subsequence 1 with 8 of 2 6 9 18 22 25 45 70 86 100 116 _ faint _ across _ lonely _ make scale hard _2 . _2 walk _2 gate _3 camera over _ shoulder _ prepare _ enter _ old palace . _ door _ open easily _2 walk into _3 adult _ sight . _ place _ camera _2 table _3 work _3 waste . _2 dust off _ ancient board game _4 eye . _4 cupboard _4 gold medal . upon _3 notice _2 that _2 resemble _2 language . _6 hope that this _ make _2 good enough payment _2 border . any _ will _ .
   end
@@ -300,4 +318,167 @@ group cheap-and-not-yet-tried 0.002
   end
 end
 
-void key-never-published-or-not-found-by-counting 0.825
+
+# ---------------------------------------------------------------------------------------------------------------------
+# readings 13 to 16 (fifth version).  In the texts named paragraphs-*.txt and opening-*.txt a `.` ends a PARAGRAPH
+# (or a caption, a title), not a sentence: there `sentences 0` means one word a paragraph, paragraphs in a row, and
+# `sentences 1` lets one paragraph be skipped between two words.  P = the paragraphs of the body, pull quotes included;
+# P-cap = with the captions; P-cap-pre = with the boxes too; page = from the title to the last paragraph.  Paragraphs
+# with no word of the list are left out.  first1..first3, last1..last3 keep the first or last one to three words of
+# the list of each paragraph; first10words the words of the list among its first ten words; theme its words of the
+# fields of meaning below.
+
+group one-word-a-paragraph 0.006
+  rule opening-twelve-units 0.50          # the title, the subtitle, the two captions and the nine paragraphs of the
+                                          # grandfather's story are thirteen units with words of the list: twelve of
+                                          # them, any word of each (a writer who places a random phrase one word a
+                                          # paragraph in "the story")
+  subsequence 0.40 sentences 0 "texts/opening-no-second-caption.txt"
+  subsequence 0.20 sentences 0 "texts/opening-no-first-caption.txt"
+  subsequence 0.20 sentences 0 "texts/opening-no-subtitle.txt"
+  subsequence 0.20 sentences 0 "texts/opening-no-title.txt"
+  end
+  rule a-fixed-place-in-each 0.20         # the first or the last words of the list of twelve paragraphs in a row
+  subsequence 1 sentences 0 "texts/paragraphs-P-first1.txt"
+  subsequence 1 sentences 0 "texts/paragraphs-P-last1.txt"
+  subsequence 1 sentences 0 "texts/paragraphs-P-first2.txt"
+  subsequence 1 sentences 0 "texts/paragraphs-P-last2.txt"
+  subsequence 1 sentences 0 "texts/paragraphs-P-first3.txt"
+  subsequence 1 sentences 0 "texts/paragraphs-P-last3.txt"
+  subsequence 1 sentences 0 "texts/paragraphs-P-cap-first1.txt"
+  subsequence 1 sentences 0 "texts/paragraphs-P-cap-last1.txt"
+  subsequence 1 sentences 0 "texts/paragraphs-P-cap-first2.txt"
+  subsequence 1 sentences 0 "texts/paragraphs-P-cap-last2.txt"
+  subsequence 1 sentences 0 "texts/paragraphs-P-cap-first3.txt"
+  subsequence 1 sentences 0 "texts/paragraphs-P-cap-last3.txt"
+  subsequence 1 sentences 0 "texts/paragraphs-P-cap-pre-first1.txt"
+  subsequence 1 sentences 0 "texts/paragraphs-P-cap-pre-last1.txt"
+  subsequence 1 sentences 0 "texts/paragraphs-P-cap-pre-first2.txt"
+  subsequence 1 sentences 0 "texts/paragraphs-P-cap-pre-last2.txt"
+  subsequence 1 sentences 0 "texts/paragraphs-P-cap-pre-first3.txt"
+  subsequence 1 sentences 0 "texts/paragraphs-P-cap-pre-last3.txt"
+  subsequence 1 sentences 0 "texts/paragraphs-page-first1.txt"
+  subsequence 1 sentences 0 "texts/paragraphs-page-last1.txt"
+  subsequence 1 sentences 0 "texts/paragraphs-page-first2.txt"
+  subsequence 1 sentences 0 "texts/paragraphs-page-last2.txt"
+  subsequence 1 sentences 0 "texts/paragraphs-page-first3.txt"
+  subsequence 1 sentences 0 "texts/paragraphs-page-last3.txt"
+  subsequence 1 sentences 0 "texts/paragraphs-story-cap-first1.txt"
+  subsequence 1 sentences 0 "texts/paragraphs-story-cap-last1.txt"
+  subsequence 1 sentences 0 "texts/paragraphs-story-cap-first2.txt"
+  subsequence 1 sentences 0 "texts/paragraphs-story-cap-last2.txt"
+  subsequence 1 sentences 0 "texts/paragraphs-story-cap-first3.txt"
+  subsequence 1 sentences 0 "texts/paragraphs-story-cap-last3.txt"
+  subsequence 0.5 sentences 1 "texts/paragraphs-P-first1.txt"
+  subsequence 0.3 sentences 1 "texts/paragraphs-P-first2.txt"
+  subsequence 0.5 sentences 1 "texts/paragraphs-P-cap-first1.txt"
+  subsequence 0.3 sentences 1 "texts/paragraphs-P-cap-first2.txt"
+  subsequence 0.5 sentences 1 "texts/paragraphs-P-cap-pre-first1.txt"
+  subsequence 0.3 sentences 1 "texts/paragraphs-P-cap-pre-first2.txt"
+  subsequence 0.5 sentences 1 "texts/paragraphs-page-first1.txt"
+  subsequence 0.3 sentences 1 "texts/paragraphs-page-first2.txt"
+  subsequence 0.5 sentences 1 "texts/paragraphs-story-cap-first1.txt"
+  subsequence 0.3 sentences 1 "texts/paragraphs-story-cap-first2.txt"
+  end
+  rule a-digit-in-each 0.10               # the rule of the coordinates read paragraph by paragraph: the i-th digit
+                                          # picks one of the first ten words of the i-th paragraph
+  subsequence 1 sentences 0 "texts/paragraphs-P-first10words.txt"
+  subsequence 1 sentences 0 "texts/paragraphs-P-cap-first10words.txt"
+  subsequence 1 sentences 0 "texts/paragraphs-P-cap-pre-first10words.txt"
+  subsequence 1 sentences 0 "texts/paragraphs-page-first10words.txt"
+  end
+  rule its-theme-word-in-each 0.10        # in each paragraph a word of the fields of meaning
+  subsequence 1 sentences 0 "texts/paragraphs-P-theme.txt"
+  subsequence 0.3 sentences 1 "texts/paragraphs-P-theme.txt"
+  subsequence 1 sentences 0 "texts/paragraphs-P-cap-theme.txt"
+  subsequence 0.3 sentences 1 "texts/paragraphs-P-cap-theme.txt"
+  subsequence 1 sentences 0 "texts/paragraphs-P-cap-pre-theme.txt"
+  subsequence 0.3 sentences 1 "texts/paragraphs-P-cap-pre-theme.txt"
+  subsequence 1 sentences 0 "texts/paragraphs-page-theme.txt"
+  subsequence 0.3 sentences 1 "texts/paragraphs-page-theme.txt"
+  end
+  rule twelve-chosen-paragraphs 0.10      # the first, or the last, word of the list of twelve paragraphs, not in a row
+  subsequence 1 "texts/paragraphs-P-first-word-each.txt"
+  subsequence 1 "texts/paragraphs-P-last-word-each.txt"
+  subsequence 0.5 "texts/paragraphs-P-cap-first-word-each.txt"
+  subsequence 0.5 "texts/paragraphs-P-cap-last-word-each.txt"
+  end
+end
+
+# BIP39 says four letters are enough to know a word, and the metal plates of the fourth picture keep only those.
+# Read that way ("freshwater" holds fresh, "anglers" angle) 46% of the words of the article are words of the list,
+# not 24%.  The poem of the null cipher reaches 75% (18 of 24), but its words were chosen for their third letters.
+group four-letter-rule 0.003
+  use schemes whole
+  rule the-poem 0.25                      # "Securing Wealth in Poetry": twelve of the eighteen words of the poem
+  subsequence 0.6 "texts/poem-four-letters.txt"
+  subsequence 0.4 "texts/poem-stems.txt"
+  end
+  rule coordinates 0.45                   # the rule of the coordinates on the article read with the four letters,
+  subsequence 0.6 step 10 "texts/article-stems.txt"           # or with the longest word of the list it begins with
+  subsequence 0.4 step 10 "texts/article-four-letters.txt"
+  end
+  rule story-a-word-a-sentence 0.10
+  subsequence 1 sentences 0 "texts/story-stems.txt"
+  end
+  void other-keys-on-the-four-letters 0.20
+end
+
+# The author choosing twelve words of his own text, all of them of a few fields of meaning (wealth, hiding, journey,
+# family, writing, war, China, justice), each word once, in the order of the text.
+group fields-of-meaning 0.002
+  rule the-story 0.25
+  subsequence 1 "texts/fields-story-all.txt"
+  end
+  rule one-field 0.15
+  subsequence 1 "texts/fields-wealth.txt"
+  subsequence 1 "texts/fields-journey.txt"
+  subsequence 1 "texts/fields-writing.txt"
+  end
+  rule two-fields 0.45
+  subsequence 1 "texts/fields-wealth-hiding.txt"
+  subsequence 1 "texts/fields-wealth-journey.txt"
+  subsequence 1 "texts/fields-wealth-writing.txt"
+  subsequence 1 "texts/fields-wealth-family.txt"
+  subsequence 1 "texts/fields-hiding-journey.txt"
+  subsequence 1 "texts/fields-hiding-writing.txt"
+  subsequence 1 "texts/fields-hiding-family.txt"
+  subsequence 1 "texts/fields-journey-writing.txt"
+  subsequence 1 "texts/fields-journey-family.txt"
+  subsequence 1 "texts/fields-writing-family.txt"
+  end
+  rule quoted-and-bracketed 0.15          # the words between quotation marks and brackets
+  subsequence 1 "texts/quoted-and-bracketed.txt"
+  subsequence 1 "texts/quoted-and-bracketed-hy.txt"
+  end
+end
+
+# The six pictures, two words each, in the order of the page; or the pictures and the six headings, one word each.
+list pic1 bird flock sunset fly
+list pic2 gold coin boat shoe
+list pic3 cash paper ten august
+list pic4 device card metal steel
+list pic5 letter hidden secret hand
+list pic6 book magic title key
+list head1 civil rebel riot change
+list head2 cash paper coin
+list head3 coin digital network
+list head4 point
+list head5 hidden secret
+list head6 seed
+group pictures 0.0005
+  rule two-words-a-picture 0.6
+  phrase 1 @pic1 @pic1 @pic2 @pic2 @pic3 @pic3 @pic4 @pic4 @pic5 @pic5 @pic6 @pic6
+  end
+  rule pictures-and-headings 0.4
+  phrase 1 @pic1 @head1 @pic2 @head2 @pic3 @head3 @pic4 @head4 @head5 @pic5 @head6 @pic6
+  end
+end
+
+group letters-and-numbers 0.0005
+  rule letter-shifted-along-the-list 1    # every word of the letter's phrase K places further in the list (mod 2048)
+  phrase 1 * +1748 +1238 +1617 +1147 +2001 +533 +1112 +181 +587 +1138 +1750
+  end
+end
+
+void key-never-published-or-not-found-by-counting 0.803
