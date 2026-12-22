@@ -61,6 +61,93 @@ void sh_sha256(const uint8_t *data, size_t len, uint8_t out[32])
     for (int j = 0; j < 8; j++) store_be32(out + j * 4, st[j]);
 }
 
+#if defined(__x86_64__)
+#include <cpuid.h>
+#include <immintrin.h>
+/* The compression with the SHA instructions, for sh_sha256_quick alone: a block in a fifth of the time.  sh_sha256 and the
+ * reference route stay on the portable code above. */
+__attribute__((target("sha,sse4.1,ssse3")))
+static void sha256_blocks_ni(uint32_t st[8], const uint8_t *data, size_t nblocks)
+{
+    const __m128i swap = _mm_set_epi8(12, 13, 14, 15, 8, 9, 10, 11, 4, 5, 6, 7, 0, 1, 2, 3);
+    __m128i s0 = _mm_set_epi32((int)st[0], (int)st[1], (int)st[4], (int)st[5]);   /* ABEF */
+    __m128i s1 = _mm_set_epi32((int)st[2], (int)st[3], (int)st[6], (int)st[7]);   /* CDGH */
+    for (size_t b = 0; b < nblocks; b++, data += 64) {
+        const __m128i i0 = s0, i1 = s1;
+        __m128i m[4];
+        for (int i = 0; i < 4; i++) m[i] = _mm_shuffle_epi8(_mm_loadu_si128((const __m128i *)(data + 16 * i)), swap);
+        for (int r = 0; r < 16; r++) {
+            const __m128i t = _mm_add_epi32(m[r & 3], _mm_loadu_si128((const __m128i *)(sh_sha256_k + 4 * r)));
+            s1 = _mm_sha256rnds2_epu32(s1, s0, t);
+            s0 = _mm_sha256rnds2_epu32(s0, s1, _mm_shuffle_epi32(t, 0x0E));
+            if (r < 12) {                                   /* the next four words of the schedule */
+                __m128i a = _mm_sha256msg1_epu32(m[r & 3], m[(r + 1) & 3]);
+                a = _mm_add_epi32(a, _mm_alignr_epi8(m[(r + 3) & 3], m[(r + 2) & 3], 4));
+                m[r & 3] = _mm_sha256msg2_epu32(a, m[(r + 3) & 3]);
+            }
+        }
+        s0 = _mm_add_epi32(s0, i0); s1 = _mm_add_epi32(s1, i1);
+    }
+    st[0] = (uint32_t)_mm_extract_epi32(s0, 3); st[1] = (uint32_t)_mm_extract_epi32(s0, 2); st[4] = (uint32_t)_mm_extract_epi32(s0, 1); st[5] = (uint32_t)_mm_extract_epi32(s0, 0);
+    st[2] = (uint32_t)_mm_extract_epi32(s1, 3); st[3] = (uint32_t)_mm_extract_epi32(s1, 2); st[6] = (uint32_t)_mm_extract_epi32(s1, 1); st[7] = (uint32_t)_mm_extract_epi32(s1, 0);
+}
+static void sha256_ni(const uint8_t *data, size_t len, uint8_t out[32])
+{
+    uint32_t st[8];
+    memcpy(st, sh_sha256_h0, sizeof st);
+    uint8_t blk[128];
+    const size_t full = len / 64, rem = len - full * 64, nb = rem + 9 > 64 ? 2 : 1;
+    sha256_blocks_ni(st, data, full);
+    memset(blk, 0, sizeof blk);
+    if (rem) memcpy(blk, data + full * 64, rem);
+    blk[rem] = 0x80;
+    const uint64_t bits = (uint64_t)len * 8;
+    for (int j = 0; j < 8; j++) blk[nb * 64 - 1 - j] = (uint8_t)(bits >> (8 * j));
+    sha256_blocks_ni(st, blk, nb);
+    for (int j = 0; j < 8; j++) store_be32(out + j * 4, st[j]);
+}
+
+/* 0: not asked yet, 1: the processor has SHA, SSE4.1 and SSSE3 and the fast code agrees with the portable one, -1: not so */
+static int g_sha_ni;
+static int sha_ni_ask(void)
+{
+    unsigned a, b, c, d;
+    int have = -1;
+    if (__get_cpuid_count(7, 0, &a, &b, &c, &d) && (b >> 29 & 1) && __get_cpuid(1, &a, &b, &c, &d) && (c >> 19 & 1) && (c >> 9 & 1)) have = 1;
+    /* The self-check of this fast path, before its first use: the names of the units of a journal come from it.  Texts of
+     * every length around the block borders, against the portable code; one difference and the portable code serves. */
+    uint8_t text[200], fast[32], slow[32];
+    for (size_t i = 0; i < sizeof text; i++) text[i] = (uint8_t)(i * 151 + 7);
+    for (size_t len = 0; have > 0 && len <= sizeof text; len++) {
+        sha256_ni(text, len, fast);
+        sh_sha256(text, len, slow);
+        if (memcmp(fast, slow, 32)) have = -1;
+    }
+    return g_sha_ni = have;                                 /* the same value whichever thread writes it */
+}
+#endif
+
+bool sh_sha256_quick_fast(void)
+{
+#if defined(__x86_64__)
+    int ni = g_sha_ni;
+    if (!ni) ni = sha_ni_ask();
+    return ni > 0;
+#else
+    return false;
+#endif
+}
+
+void sh_sha256_quick(const uint8_t *data, size_t len, uint8_t out[32])
+{
+#if defined(__x86_64__)
+    int ni = g_sha_ni;
+    if (!ni) ni = sha_ni_ask();
+    if (ni > 0) { sha256_ni(data, len, out); return; }
+#endif
+    sh_sha256(data, len, out);
+}
+
 void sh_sha256d(const uint8_t *data, size_t len, uint8_t out[32])
 {
     uint8_t t[32];

@@ -4,6 +4,7 @@
 # has 22 of them: 646,646 choices.  A rule on the places, written before the text, keeps fewer:
 #
 #   gap 20        two words that follow each other in the phrase are at most twenty words apart
+#   span 60       all twelve words lie within sixty words of the text that follow each other
 #   step 10       the i-th word of the phrase lies in the i-th run of ten words
 #   sentences 0   one word from each sentence, sentences in a row
 #   any 1         one word of the phrase is not in the text at all

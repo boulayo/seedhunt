@@ -83,7 +83,7 @@ static const char USAGE[] =
     "  --found FILE       where a hit is written (default: FOUND.txt in the home folder)\n"
     "  --checkpoint S     seconds between two saves of the journal (default 300)\n"
     "  --max-time S       stop after S seconds\n"
-    "  --units A-B        only the units A to B of the plan, numbered as `plan` lists them\n"
+    "  --units A-B        only the units A to B of the plan, as `plan` numbers them (A: that unit; A-: from A on)\n"
     "  --ui MODE          auto (default: a fixed report in a terminal, lines elsewhere), plain (no colours), lines\n"
     "  --report S         seconds between two report lines (default 10)\n"
     "  --priority P       low (default: the workers give way to other programs) or normal\n"
@@ -187,6 +187,14 @@ static const char *positional(int argc, char **argv) { return positional_n(argc,
 
 static const char *g_argv0 = "";
 static FILE *g_notes;                                      /* where a command says what it took: beside its answer, not in it */
+
+/* loads a model, and says what its reader accepted but the author should look at (a last rule without its `end`) */
+static bool model_load(sh_model *m, const char *path, char *err, size_t errcap)
+{
+    if (!sh_model_load(m, path, err, errcap)) return false;
+    if (m->warning[0]) { sh_fit(m->warning, SH_WIDTH); fprintf(stderr, "%s\n", m->warning); }
+    return true;
+}
 
 /* The folder of the program, with its separator at the end ("" when it cannot be known).  Asked of the system, not read
  * from argv[0]: started through the PATH, or from another folder, the program must still find what lives next to it -
@@ -420,8 +428,8 @@ static bool selftest_en(sh_gpu *gpu, bool verbose)
     sh_plan pl;
     char err[200];
     if (!sh_plan_parse(&pl, SH_VEC_PLAN, err, sizeof err)) return false;
-    sh_pbkdf2_prep *prep = calloc((size_t)nv + 8, sizeof *prep);
-    uint64_t (*lane)[8] = calloc((size_t)nv + 8, 64), (*gout)[8] = calloc((size_t)nv + 8, 64);
+    sh_pbkdf2_prep *prep = sh_xcalloc((size_t)nv + 8, sizeof *prep);
+    uint64_t (*lane)[8] = sh_xcalloc((size_t)nv + 8, 64), (*gout)[8] = sh_xcalloc((size_t)nv + 8, 64);
     for (int v = 0; v < nv; v++) {
         sh_phrase p;
         char text[SH_MAXTEXT + 1];
@@ -566,8 +574,20 @@ static bool selftest_en(sh_gpu *gpu, bool verbose)
         sh_set_wordlist("english");
         if (bad != before && verbose) printf("  Electrum 1.x: a known address is not found\n");
     }
-    if (verbose) printf("  %d vectors (checksum, PBKDF2, BIP32) against the reference: %s\n  fast paths: SHA-512 %s%s%s\n", nv, bad ? "FAILED" : "ok",
-                        sh_sha512_route_text(), ec8 ? ", k*G on 8 lanes (IFMA)" : "", h16 ? ", hash160 on 16 lanes" : "");
+    {                                                       /* the SHA-256 that names the units of a plan, against the portable one */
+        uint8_t text[300], quick[32], plain[32];
+        int before = bad;
+        for (size_t i = 0; i < sizeof text; i++) text[i] = (uint8_t)(i * 37 + 11);
+        for (size_t len = 0; len <= sizeof text; len += len < 130 ? 1 : 17) {
+            sh_sha256_quick(text, len, quick);
+            sh_sha256(text, len, plain);
+            if (memcmp(quick, plain, 32)) { bad++; break; }
+        }
+        if (bad != before && verbose) printf("  SHA-256 for the names of the units: differs from the reference\n");
+    }
+    if (verbose) printf("  %d vectors (checksum, PBKDF2, BIP32) against the reference: %s\n  fast paths: SHA-512 %s%s%s%s\n", nv, bad ? "FAILED" : "ok",
+                        sh_sha512_route_text(), ec8 ? ", k*G on 8 lanes (IFMA)" : "", h16 ? ", hash160 on 16 lanes" : "",
+                        sh_sha256_quick_fast() ? ", SHA-256 by SHA-NI" : "");
     if (gpu) {
         int before = bad;
         if (!sh_gpu_pbkdf2(gpu, prep, (size_t)nv, gout) || memcmp(gout, lane, (size_t)nv * 64)) bad++;
@@ -614,8 +634,8 @@ static int cmd_bench(int argc, char **argv)
     /* PBKDF2 on the processor */
     bench_arg one = { 1.5, 0 };
     bench_pbkdf2(&one);
-    pthread_t *th = malloc((size_t)threads * sizeof *th);
-    bench_arg *a = calloc((size_t)threads, sizeof *a);
+    pthread_t *th = sh_xmalloc((size_t)threads * sizeof *th);
+    bench_arg *a = sh_xcalloc((size_t)threads, sizeof *a);
     for (int i = 0; i < threads; i++) { a[i].secs = 2.0; pthread_create(&th[i], NULL, bench_pbkdf2, &a[i]); }
     double all = 0;
     for (int i = 0; i < threads; i++) { pthread_join(th[i], NULL); all += (double)a[i].n / a[i].secs; }
@@ -668,8 +688,8 @@ static int cmd_bench(int argc, char **argv)
     for (int gi = 0; gi < ngpu; gi++) {
         sh_gpu *gpu = gpus[gi];
         double best = 0;
-        sh_pbkdf2_prep *in = malloc(batch * sizeof *in);
-        uint64_t (*out)[8] = malloc(batch * 64);
+        sh_pbkdf2_prep *in = sh_xmalloc(batch * sizeof *in);
+        uint64_t (*out)[8] = sh_xmalloc(batch * 64);
         for (size_t i = 0; i < batch; i++) { char t[40]; int l = sprintf(t, "gpu bench %zu", i); sh_pbkdf2_prepare(&in[i], (const uint8_t *)t, (size_t)l, "mnemonic", NULL, 0); }
         bool good = sh_gpu_pbkdf2(gpu, in, batch, out);     /* the first calls also compile and tune */
         for (int rep = 0; rep < 6 && good; rep++) {
@@ -712,7 +732,8 @@ static const char *tune_file(void)
     return path;
 }
 #define TUNE_MAX 16
-typedef struct { bool ok, failed; char machine[900], gpu[200]; int threads, keys, ec8, h16; double rate; } tune_cfg;   /* failed: measured, nothing usable */
+/* failed: measured, nothing usable.  e1: seconds of one Electrum 1.x stretching on one thread (0: a file from before it was kept) */
+typedef struct { bool ok, failed; char machine[900], gpu[200]; int threads, keys, ec8, h16; double rate, e1; } tune_cfg;
 static tune_cfg g_tune;                                    /* the tuning in use, when .ok */
 
 /* PBKDF2 of 64 items on a device against the processor lanes */
@@ -781,6 +802,7 @@ static int tune_read_all(const char *path, tune_cfg *t)
         else if (!strcmp(line, "rate")) t[n - 1].rate = atof(v);
         else if (!strcmp(line, "ec8")) t[n - 1].ec8 = atoi(v);
         else if (!strcmp(line, "hash16")) t[n - 1].h16 = atoi(v);
+        else if (!strcmp(line, "electrum1")) t[n - 1].e1 = atof(v);
     }
     fclose(f);
     return n;
@@ -811,7 +833,10 @@ static bool tune_write(const char *path, const tune_cfg *t, bool alone)
                "# `run`, `plan` and `where` read it, for any model and any version of the program.  To measure again (new drivers,\n"
                "# other power settings, a plan with many more keys): `seedhunt tune MODEL`.\n"
                "machine %s\n", t->machine);
-    for (int i = 0; i < k; i++) fprintf(f, "keys %d\ngpu %s\nthreads %d\nrate %.0f\nec8 %d\nhash16 %d\n", all[i].keys, all[i].gpu, all[i].threads, all[i].rate, all[i].ec8, all[i].h16);
+    for (int i = 0; i < k; i++) {
+        fprintf(f, "keys %d\ngpu %s\nthreads %d\nrate %.0f\nec8 %d\nhash16 %d\n", all[i].keys, all[i].gpu, all[i].threads, all[i].rate, all[i].ec8, all[i].h16);
+        if (all[i].e1 > 0) fprintf(f, "electrum1 %.6f\n", all[i].e1);     /* seconds; a measurement of before it was kept has none */
+    }
     return fclose(f) == 0;
 }
 
@@ -861,8 +886,8 @@ static double tune_route(bool cuda, int index, size_t batch, bool quick, char *s
     size_t bestgrp = 0, n = 0;
     if (!device_check(g)) printf("    %.60s: WRONG RESULTS against the processor - not used\n", name);
     else {
-        sh_pbkdf2_prep *in = malloc(batch * sizeof *in);
-        uint64_t (*out)[8] = malloc(batch * 64);
+        sh_pbkdf2_prep *in = sh_xmalloc(batch * sizeof *in);
+        uint64_t (*out)[8] = sh_xmalloc(batch * 64);
         for (size_t i = 0; i < batch; i++) { char t[40]; int l = sprintf(t, "tune %zu", i); sh_pbkdf2_prepare(&in[i], (const uint8_t *)t, (size_t)l, "mnemonic", NULL, 0); }
         /* A first look, to size the batch: slow devices get small ones.  A short call is mostly fixed costs and says
          * little about the speed, so the calls grow until one lasts a quarter of a second. */
@@ -908,18 +933,22 @@ static double tune_route(bool cuda, int index, size_t batch, bool quick, char *s
     return best;
 }
 
-/* one short run of the whole pipeline on a made-up search with the given devices and threads; the speed, or -1 on Ctrl+C */
+/* One short run of the whole pipeline on a made-up search with the given devices and threads; the speed, -1 on Ctrl+C,
+ * -2 when the run could not be made.  No file of hits is named: the target is an address no phrase leads to, and a
+ * measurement must work from any folder, also one that cannot be written. */
 static double tune_run(const sh_model *m, const sh_units *us, const char *gpus, int threads, double secs, sh_run_stats *st)
 {
-    sh_run_opts o = { .m = m, .us = us, .threads = threads, .found_path = "FOUND.txt", .checkpoint_secs = 1e9, .report_secs = 1e9, .quiet = true, .stats = st };
+    sh_run_opts o = { .m = m, .us = us, .threads = threads, .checkpoint_secs = 1e9, .report_secs = 1e9, .quiet = true, .stats = st };
     o.last_unit = us->n;
     o.warm_secs = secs < 3 ? 0.3 * secs : 2.0;
     o.max_secs = o.warm_secs + secs;
     o.no_canary = true;                                     /* a measurement, not a search */
     o.ngpu = open_gpus(gpus, 131072, false, o.gpu);
-    sh_run(&o);
+    memset(st, 0, sizeof *st);                              /* a run that ends before it starts fills nothing in */
+    int rc = sh_run(&o);
     for (int i = 0; i < o.ngpu; i++) sh_gpu_close(o.gpu[i]);
     if (st->interrupted) return -1;
+    if (rc == SH_RUN_ERROR) return -2;
     char line[256];
     snprintf(line, sizeof line, "    %7.0f seeds/s  %2d thread%s, GPU %s%s  (GPU busy %.0f%%; workers: addresses %.0f%%, PBKDF2 %.0f%%)", st->rate, threads, S(threads), gpus,
              st->gpu_faults ? "  DEVICE FAULTS" : "", 100 * st->gpu_busy, 100 * st->addresses, 100 * st->cpu_pbkdf2);
@@ -928,9 +957,16 @@ static double tune_run(const sh_model *m, const sh_units *us, const char *gpus, 
     return st->gpu_faults ? 0 : st->rate;
 }
 
+/* what tune_run gave says the tuning must end: interrupted, or (t->failed) the run could not be made */
+static bool tune_gave_up(double r, tune_cfg *t)
+{
+    if (r < -1) { fprintf(stderr, "tuning: the trial run could not be made\n"); t->failed = true; }
+    return r < 0;
+}
+
 /* The whole tuning.  paths: the derivation paths to measure with (those of the model that derive the most keys).
- * Fills t and returns true; false when interrupted or when the made-up search cannot be set up. */
-static bool tune_measure(const char *paths, const char *tunefile, double secs, int maxthreads, size_t batch, double loss, tune_cfg *t)
+ * Fills t and returns true; false when interrupted or when the made-up search cannot be set up (then t->failed). */
+static bool tune_measure_english(const char *paths, const char *tunefile, double secs, int maxthreads, size_t batch, double loss, tune_cfg *t)
 {
     sh_core_bulk();
     char err[400];
@@ -952,6 +988,8 @@ static bool tune_measure(const char *paths, const char *tunefile, double secs, i
     if (h16) { sh_core_hash16(false); double x = time_addresses(&pl, 0.3); if (x < ta * 0.98) { t->h16 = 0; ta = x; } else sh_core_hash16(true); }
     printf("    addresses: %.1f us per seed on one thread\n    k*G on 8 lanes (IFMA): %s; hash160 on 16 lanes: %s\n", 1e6 * ta,
            !ec8 ? "not on this processor" : t->ec8 ? "in use" : "slower here, switched off", !h16 ? "not on this processor" : t->h16 ? "in use" : "slower here, switched off");
+    t->e1 = sh_electrum1_measure();                         /* kept in the file: a plan with such seeds is then the same plan at every start */
+    printf("    a seed of Electrum 1.x: %.1f ms on one thread\n", 1e3 * t->e1);
 
     /* 2. the cards, and for each the faster of its routes */
     tune_card card[8];
@@ -997,15 +1035,15 @@ static bool tune_measure(const char *paths, const char *tunefile, double secs, i
     remove(mpath);
     if (!good) { fprintf(stderr, "tuning: %s\n", err); t->failed = true; return false; }
     printf("  the whole pipeline, %g s each:\n", secs);
-    sh_run_stats st;
+    sh_run_stats st = {0};
     char set[200] = "off", trial[200];
     int N = maxthreads;
     double base = tune_run(&m, &us, "off", N, secs, &st);                /* the processor alone: a card must beat this */
-    if (base < 0) return false;
+    if (tune_gave_up(base, t)) return false;
     for (int i = 0; i < ncard; i++) {                        /* cards join in order of speed, each only if the total gains 3% */
         snprintf(trial, sizeof trial, "%.130s%s%.60s", strcmp(set, "off") ? set : "", strcmp(set, "off") ? "," : "", card[i].spec);
         double r = tune_run(&m, &us, trial, N, secs, &st);
-        if (r < 0) return false;
+        if (tune_gave_up(r, t)) return false;
         if (r > base * 1.03) { base = r; strcpy(set, trial); }
         else printf("    -> %s\n", i ? "this card adds nothing to the others: left out" : "this card is not faster than the processor alone: left out");
     }
@@ -1016,11 +1054,11 @@ static bool tune_measure(const char *paths, const char *tunefile, double secs, i
         for (int j = 0; j < k; j++) dup = dup || cand[j] == cand[k];
         if (dup) continue;
         double r = tune_run(&m, &us, set, cand[k], secs, &st);
-        if (r < 0) return false;
+        if (tune_gave_up(r, t)) return false;
         tn[nt] = cand[k]; tr[nt++] = r;
     }
     double again = N > 1 ? tune_run(&m, &us, set, N, secs, &st) : base;   /* the first setting once more: how much two equal runs differ */
-    if (again < 0) return false;
+    if (tune_gave_up(again, t)) return false;
     double noise = base > 0 ? (again > base ? again - base : base - again) / base : 0, best = again < base ? again : base;
     t->threads = N; t->rate = best;                         /* all the threads; the lower of its two runs: a long run is a warm machine */
     for (int k = 0; k < nt; k++) if (tr[k] > best) best = tr[k];
@@ -1037,6 +1075,18 @@ static bool tune_measure(const char *paths, const char *tunefile, double secs, i
     t->ok = true;
     printf("tuned:  --gpu %s  --threads %d  --rate %.0f\n", t->gpu, t->threads, t->rate);
     return true;
+}
+
+/* The made-up search of a tuning is written in English words, and the list is one for the whole program: the list of the
+ * model (Italian, Electrum 1.x, ...) is put aside for the time of the measurement, as the self-test does. */
+static bool tune_measure(const char *paths, const char *tunefile, double secs, int maxthreads, size_t batch, double loss, tune_cfg *t)
+{
+    char list[32];
+    snprintf(list, sizeof list, "%s", sh_wordlist_name());
+    sh_set_wordlist("english");
+    bool ok = tune_measure_english(paths, tunefile, secs, maxthreads, batch, loss, t);
+    sh_set_wordlist(list);
+    return ok;
 }
 
 /* the paths of the plan the schemes of a model give the most weight to: most of the work is done with those, the tuning measures with them */
@@ -1102,7 +1152,7 @@ static int cmd_tune(int argc, char **argv)
     char err[400];
     int keys, threads = atoi(opt(argc, argv, "--threads", "0"));
     if (model) {
-        if (!sh_model_load(&m, find_model(model), err, sizeof err)) { fprintf(stderr, "%s\n", err); return 1; }
+        if (!model_load(&m, find_model(model), err, sizeof err)) { fprintf(stderr, "%s\n", err); return 1; }
         if (!given(argc, argv, "--plan")) paths = model_paths(&m, &keys);
     }
     tune_cfg t;
@@ -1144,13 +1194,14 @@ static bool load(int argc, char **argv, sh_model *m, sh_units *us, sh_costs *c, 
     const char *path = positional(argc, argv);
     if (!path) { fprintf(stderr, "which model file?\n"); return false; }
     sh_model_targets_instead(opt(argc, argv, "--target", NULL));
-    if (!sh_model_load(m, find_model(path), err, sizeof err)) { fprintf(stderr, "%s\n", err); return false; }
+    if (!model_load(m, find_model(path), err, sizeof err)) { fprintf(stderr, "%s\n", err); return false; }
     if (!tune_resolve(argc, argv, m, measure)) return false;
     sh_costs_default(c);
     *threads = atoi(opt(argc, argv, "--threads", "0"));
     if (*threads <= 0) *threads = g_tune.ok ? g_tune.threads : ncpu();
     c->threads = *threads;
     c->rate = given(argc, argv, "--rate") ? atof(opt(argc, argv, "--rate", "0")) : g_tune.ok ? g_tune.rate : 75000;
+    if (g_tune.ok && g_tune.e1 >= 1e-4 && g_tune.e1 <= 10) c->t_electrum1 = g_tune.e1;     /* else the figure of an ordinary processor */
     if (g_tune.ok) {
         int keys;
         model_paths(m, &keys);
@@ -1178,14 +1229,15 @@ static int cmd_plan(int argc, char **argv)
         size_t room = SH_WIDTH - 18, l = strlen(m.plan[i].text);
         printf("  %-12.12s  %.*s%s\n", m.plan[i].name, (int)(l > room ? room - 4 : l), m.plan[i].text, l > room ? " ..." : "");
     }
+    char pa[32], pb[32], pc[32];                             /* shares in percent: sh_percent never shows a small one as zero */
     printf("\nthe tree (share among siblings, absolute probability):\n");
     for (int i = 0; i < m.ntree; i++)
-        printf("  %*s%-*s %6.3f  %9.5f%%%s\n", 2 * m.tree[i].depth, "", 34 - 2 * m.tree[i].depth, m.tree[i].name, m.tree[i].share, 100 * m.tree[i].prior,
+        printf("  %*s%-*s %6.3f  %s%%%s\n", 2 * m.tree[i].depth, "", 34 - 2 * m.tree[i].depth, m.tree[i].name, m.tree[i].share, sh_percent(pa, 100 * m.tree[i].prior, 9, 5),
                m.tree[i].kind == 'v' ? "  (not searchable)" : m.tree[i].kind == 'g' ? "" : "  rule");
     char t[32];
     fmt_time(us.secs_total, t);
-    printf("\n%zu unit%s %.4f%% of the probability, %.1f%% of what the readings hold\n(the readings hold %.4f%% of everything: the rest cannot be searched at all)\n", us.n, us.n == 1 ? " holds" : "s hold", 100 * us.prob_total,
-           us.prob_searchable > 0 ? 100 * us.prob_total / us.prob_searchable : 0, 100 * us.prob_searchable);
+    printf("\n%zu unit%s %s%% of the probability, %.1f%% of what the readings hold\n(the readings hold %s%% of everything: the rest cannot be searched at all)\n", us.n, us.n == 1 ? " holds" : "s hold",
+           sh_percent(pa, 100 * us.prob_total, 0, 4), us.prob_searchable > 0 ? 100 * us.prob_total / us.prob_searchable : 0, sh_percent(pb, 100 * us.prob_searchable, 0, 4));
     printf("time for these units: %s at %.0f seeds/s on %d thread%s%s\n", t, c.rate, threads, S(threads),
            us.complete ? " (this is everything the model can search)" : us.capped && us.secs_total < c.horizon ? "; the plan stops here because of --max-units" : "; the rest is beyond the horizon (--horizon)");
     printf("\nprobability covered as time goes by (units in the order they run):\n");
@@ -1196,7 +1248,7 @@ static int cmd_plan(int argc, char **argv)
     for (int k = 0; k < 9; k++) {
         while (i < us.n && tcum + us.u[i].secs <= marks[k]) { tcum += us.u[i].secs; pcum += us.u[i].prob; i++; }
         double part = i < us.n ? us.u[i].prob * (marks[k] - tcum) / us.u[i].secs : 0;
-        printf("  %-9s %9.5f%%   (%zu unit%s finished)%s\n", mname[k], 100 * (pcum + part), i, S(i), i >= us.n ? "   end of the plan" : "");
+        printf("  %-9s %s%%   (%zu unit%s finished)%s\n", mname[k], sh_percent(pa, 100 * (pcum + part), 9, 5), i, S(i), i >= us.n ? "   end of the plan" : "");
         if (i >= us.n) break;
     }
     if (m.unused[0]) {                                      /* most often a slip of the hand: a name written two ways */
@@ -1222,27 +1274,28 @@ static int cmd_plan(int argc, char **argv)
         printf("half of what the plan holds is covered after %s, 95%% after %s, all of it after %s\n", h50, h95, t);
     }
     /* where the probability of the plan sits, by rule */
-    double *byrule = calloc((size_t)m.nrule, sizeof *byrule), *tbyrule = calloc((size_t)m.nrule, sizeof *tbyrule);
+    double *byrule = sh_xcalloc((size_t)m.nrule, sizeof *byrule), *tbyrule = sh_xcalloc((size_t)m.nrule, sizeof *tbyrule);
     for (i = 0; i < us.n; i++) { byrule[us.shell[us.u[i].shell].rule] += us.u[i].prob; tbyrule[us.shell[us.u[i].shell].rule] += us.u[i].secs; }
     printf("\nby rule                 prior %%  searchable %%  in the plan %%  covered   time\n");
     for (int r = 0; r < m.nrule; r++) {
         fmt_time(tbyrule[r], t);
-        printf("  %-22s %8.4f     %8.4f      %8.4f   %5.1f%%   %s\n", m.rule[r].name, 100 * m.rule[r].prior, 100 * us.rule_searchable[r], 100 * byrule[r],
-               us.rule_searchable[r] > 0 ? 100 * byrule[r] / us.rule_searchable[r] : 0, t);
+        printf("  %-22s %s     %s      %s   %5.1f%%   %s\n", m.rule[r].name, sh_percent(pa, 100 * m.rule[r].prior, 8, 4), sh_percent(pb, 100 * us.rule_searchable[r], 8, 4),
+               sh_percent(pc, 100 * byrule[r], 8, 4), us.rule_searchable[r] > 0 ? 100 * byrule[r] / us.rule_searchable[r] : 0, t);
     }
     const char *donearg = opt(argc, argv, "--done", NULL);
     if (donearg) {                                          /* a search that has covered this share of the plan without a hit: what is behind it, what is left */
-        double share = atof(donearg) / 100, acc = 0, secs = 0, *dr = calloc((size_t)m.nrule, sizeof *dr);
+        double share = atof(donearg) / 100, acc = 0, secs = 0, *dr = sh_xcalloc((size_t)m.nrule, sizeof *dr);
         size_t nd = 0;
         for (i = 0; i < us.n && acc < share * us.prob_total; i++) { acc += us.u[i].prob; secs += us.u[i].secs; dr[us.shell[us.u[i].shell].rule] += us.u[i].prob; nd++; }
         fmt_time(secs, t);
         printf("\nafter the first %.0f%% of the plan (%zu unit%s, %s of work) without a hit:\n", 100 * share, nd, S(nd), t);
-        printf("  the chance that the phrase is in what is left of the plan: %.4f%% (it was %.4f%% for the whole plan)\n",
-               100 * (us.prob_total - acc) / (1 - acc), 100 * us.prob_total);
+        printf("  the chance that the phrase is in what is left of the plan: %s%% (it was %s%% for the whole plan)\n",
+               sh_percent(pa, 100 * (us.prob_total - acc) / (1 - acc), 0, 4), sh_percent(pb, 100 * us.prob_total, 0, 4));
         printf("  every hypothesis outside the plan is now %.4f times as likely as before\n", 1 / (1 - acc));
         printf("\nby rule                 in the plan %%   behind %%      left %%   done\n");
         for (int r = 0; r < m.nrule; r++)
-            if (byrule[r] > 0) printf("  %-22s    %8.4f   %8.4f   %8.4f   %5.1f%%\n", m.rule[r].name, 100 * byrule[r], 100 * dr[r], 100 * (byrule[r] - dr[r]), 100 * dr[r] / byrule[r]);
+            if (byrule[r] > 0) printf("  %-22s    %s   %s   %s   %5.1f%%\n", m.rule[r].name, sh_percent(pa, 100 * byrule[r], 8, 4), sh_percent(pb, 100 * dr[r], 8, 4),
+                                      sh_percent(pc, 100 * (byrule[r] - dr[r]), 8, 4), 100 * dr[r] / byrule[r]);
         free(dr);
     }
     /* pins that can never act in a rule: a word that is not in a pick line that can be taken whole, or a position beyond the phrase */
@@ -1283,13 +1336,40 @@ static int cmd_plan(int argc, char **argv)
         tcum += u.secs; pcum += u.prob;
         sh_unit_describe(&m, &u, d, sizeof d);
         fmt_time(u.secs, t1); fmt_time(tcum, t2);
-        char line[512];
-        snprintf(line, sizeof line, "%4zu  %8.5f  %9.5f  %9s  %9s  %9.3e  %s", i + 1, 100 * u.prob, 100 * pcum, t1, t2, u.valid, d);
+        char line[600];
+        snprintf(line, sizeof line, "%4zu  %s  %s  %9s  %9s  %9.3e  %s", i + 1, sh_percent(pa, 100 * u.prob, 8, 5), sh_percent(pb, 100 * pcum, 9, 5), t1, t2, u.valid, d);
         sh_fit(line, SH_WIDTH);
         puts(line);
     }
     if ((int)us.n > top) printf("  ... %zu more (use --top)\n", us.n - (size_t)top);
     return 0;
+}
+
+/* --units A-B: the units A to B of a plan of n units, as `plan` numbers them.  A alone is that unit, "A-" from A to the end;
+ * a B beyond the plan is its end.  Anything else is refused: "5x" is not unit 5, and a run that starts beyond the plan would
+ * end at once saying that all is done. */
+static bool parse_units(int argc, char **argv, size_t n, size_t *first, size_t *last)
+{
+    const char *range = opt(argc, argv, "--units", NULL);
+    *first = 0; *last = n;
+    if (!range) return true;
+    char *end = NULL;
+    unsigned long long a = 0, b = 0;
+    bool ok = isdigit((unsigned char)range[0]) != 0;        /* a digit first: no sign, no blank */
+    if (ok) a = b = strtoull(range, &end, 10);
+    if (ok && end[0] == '-' && !end[1]) b = ~0ULL;          /* A-: to the end of the plan */
+    else if (ok && end[0] == '-') {
+        const char *q = end + 1;
+        ok = isdigit((unsigned char)*q) != 0;
+        if (ok) { b = strtoull(q, &end, 10); ok = !*end; }
+    } else if (ok) ok = !*end;
+    if (!ok || a < 1 || b < a) {
+        fprintf(stderr, "--units %.40s: A, A-B or A- is expected, the numbers of `plan`: A from 1, B not below A\n", range);
+        return false;
+    }
+    if (a > n) { fprintf(stderr, "--units %.40s: the plan has %zu unit%s\n", range, n, S(n)); return false; }
+    *first = (size_t)a - 1; *last = b < n ? (size_t)b : n;
+    return true;
 }
 
 /* --shard I/N: this run takes part I of N of the plan (units are dealt out by their id, so every machine agrees) */
@@ -1344,8 +1424,9 @@ static int cmd_status(int argc, char **argv)
     if (tm) strftime(when, sizeof when, "%Y-%m-%d %H:%M", tm); else snprintf(when, sizeof when, "a day too far to name");
     printf("journal %.70s: %zu unit%s finished, %zu left half-way\n", state, st.journal_done, S(st.journal_done), st.journal_partial);
     if (o.shard_n) printf("part %u of %u of the plan\n", o.shard_i + 1, o.shard_n);
-    printf("plan      %zu unit%s, %.4f%% of the probability, %s at %.0f seeds/s\n", st.units, S(st.units), 100 * st.prob, t1, c.rate);
-    printf("done      %zu unit%s, %.4f%% of the probability (%.1f%% of the plan), %s of work\n", st.units_done, S(st.units_done), 100 * st.prob_done,
+    char pa[32], pb[32];
+    printf("plan      %zu unit%s, %s%% of the probability, %s at %.0f seeds/s\n", st.units, S(st.units), sh_percent(pa, 100 * st.prob, 0, 4), t1, c.rate);
+    printf("done      %zu unit%s, %s%% of the probability (%.1f%% of the plan), %s of work\n", st.units_done, S(st.units_done), sh_percent(pa, 100 * st.prob_done, 0, 4),
            st.prob > 0 ? 100 * st.prob_done / st.prob : 0, t2);
     char n1[40], n2[40];
     sh_count(st.seeds_done, n1); sh_count(st.seeds, n2);
@@ -1362,7 +1443,8 @@ static int cmd_status(int argc, char **argv)
            st.left95 > 0 ? "in " : "", st.left95 > 0 ? h95 : "reached");
     printf("\nby rule                 in the plan %%      done %%   covered\n");
     for (int r = 0; r < m.nrule; r++)
-        if (st.rule_prob[r] > 0) printf("  %-22s    %9.5f  %9.5f   %5.1f%%\n", m.rule[r].name, 100 * st.rule_prob[r], 100 * st.rule_done[r], 100 * st.rule_done[r] / st.rule_prob[r]);
+        if (st.rule_prob[r] > 0) printf("  %-22s    %s  %s   %5.1f%%\n", m.rule[r].name, sh_percent(pa, 100 * st.rule_prob[r], 9, 5), sh_percent(pb, 100 * st.rule_done[r], 9, 5),
+                                        100 * st.rule_done[r] / st.rule_prob[r]);
     return 0;
 }
 
@@ -1388,10 +1470,10 @@ static int cmd_overlap(int argc, char **argv)
     if (!load(argc, argv, &m, &us, &c, &threads, false)) return 1;
     int want = atoi(opt(argc, argv, "--samples", "300")), got = 0, lost = 0;
     uint64_t rng = strtoull(opt(argc, argv, "--seed", "20261119"), NULL, 0) | 1;
-    double *cum = malloc((us.n + 1) * sizeof *cum), wasted = 0, wasted2 = 0, mult = 0, otherpaths = 0;
-    double *pair = calloc((size_t)m.nrule * (size_t)m.nrule, sizeof *pair), *own = calloc((size_t)m.nrule, sizeof *own);
+    double *cum = sh_xmalloc((us.n + 1) * sizeof *cum), wasted = 0, wasted2 = 0, mult = 0, otherpaths = 0;
+    double *pair = sh_xcalloc((size_t)m.nrule * (size_t)m.nrule, sizeof *pair), *own = sh_xcalloc((size_t)m.nrule, sizeof *own);
     sh_where_hit hits[256];
-    sh_where_rule *rules = calloc((size_t)m.nrule, sizeof *rules);
+    sh_where_rule *rules = sh_xcalloc((size_t)m.nrule, sizeof *rules);
     cum[0] = 0;
     for (size_t i = 0; i < us.n; i++) cum[i + 1] = cum[i] + us.u[i].secs;       /* a unit is drawn in proportion to its work */
     printf("drawing %d phrases from the work of the plan and counting the units that hold each ...\n", want);
@@ -1439,12 +1521,12 @@ static int cmd_overlap(int argc, char **argv)
     printf("work spent on phrases that another unit also holds: %.1f%% of the plan (give or take %.1f)\n", 100 * w, 200 * se);
     if (otherpaths > 0) printf("(and by %.2f units with other paths: the seed is derived again there, for addresses no other unit checks)\n", otherpaths / got);
     if (lost) printf("(%d drawn phrases were found in no unit: this should not happen, report it)\n", lost);
-    printf("\nwhere the doubles are (a phrase of the first rule is also in the second; share of the phrases drawn from it):\n");
     for (int shown = 0; shown < 12; shown++) {
         int ba = -1, bb = -1;
         double best = 0;
         for (int a = 0; a < m.nrule; a++) for (int b = 0; b < m.nrule; b++) if (pair[(size_t)a * (size_t)m.nrule + b] > best) { best = pair[(size_t)a * (size_t)m.nrule + b]; ba = a; bb = b; }
         if (ba < 0) break;
+        if (!shown) printf("\nwhere the doubles are (a phrase of the first rule is also in the second; share of the phrases drawn from it):\n");
         printf("  %-22s %-22s %5.1f%%   (%.0f of %.0f)\n", m.rule[ba].name, m.rule[bb].name, 100 * best / own[ba], best, own[ba]);
         pair[(size_t)ba * (size_t)m.nrule + bb] = 0;
     }
@@ -1457,6 +1539,7 @@ static int cmd_run(int argc, char **argv)
     sh_model m; sh_units us; sh_costs c; int threads;
     if (!load(argc, argv, &m, &us, &c, &threads, true)) return 1;
     sh_run_opts o = { .m = &m, .us = &us, .threads = threads };
+    if (!parse_units(argc, argv, us.n, &o.first_unit, &o.last_unit)) return 1;    /* before the self-check: a slip is told at once */
     size_t batch = (size_t)atol(opt(argc, argv, "--gpu-batch", "131072"));
     if (batch < 2048) batch = 2048;
     o.ngpu = open_gpus(opt(argc, argv, "--gpu", g_tune.ok ? g_tune.gpu : "auto"), batch, true, o.gpu);
@@ -1478,15 +1561,8 @@ static int cmd_run(int argc, char **argv)
     o.low_priority = strcmp(opt(argc, argv, "--priority", "low"), "normal") != 0;
     o.no_canary = !strcmp(opt(argc, argv, "--canary", "on"), "off");
     if (!parse_shard(argc, argv, &o)) return 1;
-    o.first_unit = 0; o.last_unit = us.n;
-    const char *range = opt(argc, argv, "--units", NULL);
-    if (range) {
-        long a = 0, b = 0;
-        if (sscanf(range, "%ld-%ld", &a, &b) < 1 || a < 1) { fprintf(stderr, "bad --units\n"); return 1; }
-        if (b < a) b = a;
-        o.first_unit = (size_t)a - 1; o.last_unit = (size_t)b < us.n ? (size_t)b : us.n;
-    }
-    printf("%zu unit%s in the plan, %.4f%% of the probability; %d thread%s, %d GPU%s\n", us.n, S(us.n), 100 * us.prob_total, threads, S(threads), o.ngpu, S(o.ngpu));
+    char share[32];
+    printf("%zu unit%s in the plan, %s%% of the probability; %d thread%s, %d GPU%s\n", us.n, S(us.n), sh_percent(share, 100 * us.prob_total, 0, 4), threads, S(threads), o.ngpu, S(o.ngpu));
     const char *uim = opt(argc, argv, "--ui", "auto");
     o.ui = !strcmp(uim, "lines") ? 0 : !strcmp(uim, "plain") ? 2 : 1;
     if (o.ui && !sh_ui_possible()) o.ui = 0;                /* a file, a pipe, a console without the sequences: report lines */
@@ -1501,6 +1577,19 @@ static int cmd_run(int argc, char **argv)
 }
 
 /* ---------- check ---------- */
+/* The line of `check` and `where` that tells how the phrase was read: head, the passphrase as a model would write it, tail.
+ * A passphrase that does not fit beside the rest goes on a line of its own, shortened by whole characters (never in the
+ * middle of one: it may be in any script), and what follows it is kept: no line is longer than the width. */
+static size_t chars_of(const char *s) { size_t n = 0; for (; *s; s++) n += ((unsigned char)*s & 0xC0) != 0x80; return n; }
+
+static void print_reading(const char *head, char *shown, const char *tail)
+{
+    size_t fixed = chars_of(tail) + 13;                     /* 13: passphrase "" */
+    if (chars_of(head) + 2 + fixed + chars_of(shown) <= SH_WIDTH) { printf("%s; passphrase \"%s\"%s\n", head, shown, tail); return; }
+    sh_fit(shown, SH_WIDTH > fixed + 8 ? SH_WIDTH - fixed : 8);
+    printf("%s\npassphrase \"%s\"%s\n", head, shown, tail);
+}
+
 static int cmd_check(int argc, char **argv)
 {
     const char *phrase = positional(argc, argv), *plan = opt(argc, argv, "--plan", NULL), *v;
@@ -1520,14 +1609,14 @@ static int cmd_check(int argc, char **argv)
     if ((v = opt(argc, argv, "--wordlist", NULL)) && !sh_set_wordlist(v)) { fprintf(stderr, "unknown word list %s\n", v); return 1; }
     if ((v = opt(argc, argv, "--model", NULL))) {           /* the targets, the word list and every path of every plan of a model */
         sh_model_targets_instead(opt(argc, argv, "--target", NULL));
-        if (!sh_model_load(&m, find_model(v), err, sizeof err)) { fprintf(stderr, "%s\n", err); return 1; }
+        if (!model_load(&m, find_model(v), err, sizeof err)) { fprintf(stderr, "%s\n", err); return 1; }
         tg = m.targets;
         size_t l = 0;
         for (int q = 0; q < m.nplan; q++) l += (size_t)snprintf(modelplan + l, l < sizeof modelplan ? sizeof modelplan - l : 0, "%s%s", q ? " " : "", m.plan[q].text);
     } else if ((v = opt(argc, argv, "--target", NULL)) && !sh_targets_add_list(&tg, v, err, sizeof err)) { fprintf(stderr, "--target: %s\n", err); return 1; }
     if (!phrase) { fprintf(stderr, "which phrase?\n"); return 1; }
     sh_phrase p;
-    if (!sh_phrase_parse(&p, phrase)) { fprintf(stderr, "the phrase has a word that is not in the %s list\n", sh_wordlist_name()); return 1; }
+    if (!sh_phrase_parse_why(&p, phrase, err, sizeof err)) { fprintf(stderr, "%s\n", err); return 1; }
     if (scheme == SH_ELECTRUM1 && (sh_wordlist_id() >= 0 || p.n != 12)) { fprintf(stderr, "electrum1: 12 words, with --wordlist electrum1\n"); return 1; }
     if (!plan) plan = modelplan[0] ? modelplan : scheme == SH_ELECTRUM1 ? "m/0/0-4 m/1/0-1" : "m/44'/0'/0'/0/0-2 m/0/0-3 m/0'/0/0 m/0'/0'/0' m/49'/0'/0'/0/0 m/84'/0'/0'/0/0 m";
     if (!sh_plan_parse(&pl, plan, err, sizeof err)) { fprintf(stderr, "%s\n", err); return 1; }
@@ -1539,9 +1628,11 @@ static int cmd_check(int argc, char **argv)
     if (!read_pass(argc, argv, pass, sizeof pass, &passlen)) return 1;
     sh_show(shown, sizeof shown, (const uint8_t *)pass, passlen);
     static const char *const elname[4] = { "none", "standard", "segwit", "two-factor" };
-    printf("%d words; BIP39 checksum %s; Electrum v2 version %s; scheme used: %s; passphrase \"%.60s\" (%zu bytes)\n", p.n,
-           sh_wordlist_id() >= 0 && sh_bip39_valid(&p) ? "valid" : "INVALID", sh_wordlist_id() == 0 ? elname[sh_electrum2_version(text, len)] : "none",
-           sh_scheme_name[scheme], shown, passlen);
+    char head[200], tail[80];
+    snprintf(head, sizeof head, "%d words; BIP39 checksum %s; Electrum v2 version %s; scheme used: %s", p.n,
+             sh_wordlist_id() >= 0 && sh_bip39_valid(&p) ? "valid" : "INVALID", sh_wordlist_id() == 0 ? elname[sh_electrum2_version(text, len)] : "none", sh_scheme_name[scheme]);
+    snprintf(tail, sizeof tail, " (%zu bytes)", passlen);
+    print_reading(head, shown, tail);
     printf("%-22s %-43s %s\n%-22s %-43s %s\n%-22s %s\n", "path", "1... (legacy)", "1... (uncompressed key)", "", "bc1q... (segwit)", "3... (segwit in P2SH)",
            "", "bc1p... (Taproot, BIP 86)");
     bool hit = sh_check_phrase(stdout, scheme, text, pass, passlen, &pl, &tg, rounds);
@@ -1557,7 +1648,9 @@ static int cmd_where(int argc, char **argv)
     if (!load(argc, argv, &m, &us, &c, &threads, false)) return 1;
     const char *phrase = positional_n(argc, argv, 1);
     sh_phrase p;
-    if (!phrase || !sh_phrase_parse(&p, phrase)) { fprintf(stderr, "usage: seedhunt where MODEL [--pass TEXT | --pass-file FILE] \"phrase\" (BIP39 words only)\n"); return 1; }
+    char why[200];
+    if (!phrase) { fprintf(stderr, "usage: seedhunt where MODEL [--pass TEXT | --pass-file FILE] \"phrase\" (words of the list of the model)\n"); return 1; }
+    if (!sh_phrase_parse_why(&p, phrase, why, sizeof why)) { fprintf(stderr, "%s\n", why); return 1; }
     char pass[SH_PASS_TYPED + 1] = "", text[SH_MAXTEXT + 1];
     size_t passlen = 0;
     if (!read_pass(argc, argv, pass, sizeof pass, &passlen)) return 1;
@@ -1565,11 +1658,14 @@ static int cmd_where(int argc, char **argv)
     text[tl] = 0;
     char shown[700];
     sh_show(shown, sizeof shown, (const uint8_t *)pass, passlen);
-    printf("%d words; BIP39 checksum %s; Electrum v2 %s; passphrase \"%.60s\" (%zu bytes); plan at %.0f seeds/s\n", p.n, sh_bip39_valid(&p) ? "valid" : "not valid",
-           sh_wordlist_id() ? "no" : sh_electrum2_version(text, tl) == 1 ? "yes" : sh_electrum2_version(text, tl) == 2 ? "segwit" : "no", shown, passlen, c.rate);
+    char head[200], tail[80];
+    snprintf(head, sizeof head, "%d words; BIP39 checksum %s; Electrum v2 %s; plan at %.0f seeds/s", p.n, sh_bip39_valid(&p) ? "valid" : "not valid",
+             sh_wordlist_id() ? "no" : sh_electrum2_version(text, tl) == 1 ? "yes" : sh_electrum2_version(text, tl) == 2 ? "segwit" : "no", c.rate);
+    snprintf(tail, sizeof tail, " (%zu bytes)", passlen);
+    print_reading(head, shown, tail);
     enum { CAP = 64 };
     sh_where_hit hits[CAP];
-    sh_where_rule *rules = calloc((size_t)m.nrule, sizeof *rules);
+    sh_where_rule *rules = sh_xcalloc((size_t)m.nrule, sizeof *rules);
     size_t n = sh_where(&m, &us, &p, (const uint8_t *)pass, passlen, hits, CAP, rules);
     if (n) {
         char t1[32], t2[32];
@@ -1635,14 +1731,19 @@ static int cmd_ids(int argc, char **argv)
 {
     sh_model m; sh_units us; sh_costs c; int threads;
     if (!load(argc, argv, &m, &us, &c, &threads, false)) return 1;
+    static const char hexd[] = "0123456789abcdef";
     for (size_t i = 0; i < us.n; i++) {
         sh_unit u;
-        char d[900];
+        char d[900], line[80];                              /* a plan has millions of units: one write a line, no printf per byte */
+        size_t l = 0;
         sh_unit_get(&m, &us, i, &u);
         sh_unit_describe(&m, &u, d, sizeof d);
-        for (int j = 0; j < 16; j++) printf("%02x", u.id[j]);
-        if (u.has_id2) { printf(" "); for (int j = 0; j < 16; j++) printf("%02x", u.id2[j]); }
-        printf(" %s\n", d);
+        for (int j = 0; j < 16; j++) { line[l++] = hexd[u.id[j] >> 4]; line[l++] = hexd[u.id[j] & 15]; }
+        if (u.has_id2) { line[l++] = ' '; for (int j = 0; j < 16; j++) { line[l++] = hexd[u.id2[j] >> 4]; line[l++] = hexd[u.id2[j] & 15]; } }
+        line[l++] = ' ';
+        fwrite(line, 1, l, stdout);
+        fputs(d, stdout);
+        putc('\n', stdout);
     }
     return 0;
 }
@@ -1691,7 +1792,8 @@ static const char FROM_A_TERMINAL[] =
     "\n"
     "    seedhunt run one-word-missing --journal none\n"
     "\n"
-    "and read README.md for the rest.\n";
+    "and read README.md for the rest.  In PowerShell, which Windows may open in place of cmd, the program is\n"
+    "typed  .\\seedhunt  (on Linux  ./seedhunt).\n";
 #endif
 
 /* The whole program is built for BMI2 and ADX (the arithmetic of the curve uses mulx, adcx and adox): without them it
@@ -1770,9 +1872,15 @@ int main(int argc, char **argv)
     SetConsoleOutputCP(CP_UTF8);                            /* passphrases are bytes, normally UTF-8: let the console show them as such */
     if (alone && argc < 2) { fputs(USAGE, stdout); fputs(FROM_A_TERMINAL, stdout); return 0; }
 #endif
-    bool help = argc < 2 || !strcmp(argv[1], "help");
-    for (int i = 1; i < argc; i++) help = help || !strcmp(argv[i], "--help") || !strcmp(argv[i], "-h");
+    bool help = argc < 2 || !strcmp(argv[1], "help") || !strcmp(argv[1], "--help") || !strcmp(argv[1], "-h");
+    for (int i = 2; i < argc && !help; i++) {               /* only where a name is expected: `--pass -h` is a passphrase */
+        if (!strcmp(argv[i], "--help") || !strcmp(argv[i], "-h")) help = true;
+        else if (!strncmp(argv[i], "--", 2) && strcmp(argv[i], "--pins")) i++;
+    }
     if (help) { fputs(USAGE, stdout); return argc < 2; }
+    int (*command)(int, char **) = NULL;
+    for (size_t i = 0; i < sizeof COMMANDS / sizeof *COMMANDS; i++) if (!strcmp(argv[1], COMMANDS[i].name)) command = COMMANDS[i].run;
+    if (!command) { fprintf(stderr, "unknown command %.60s (`seedhunt help` lists the commands)\n", argv[1]); return 1; }
     g_notes = !strcmp(argv[1], "ids") || !strcmp(argv[1], "dump") ? stderr : stdout;     /* their answer is a list for other programs */
 #ifndef _WIN32
     setvbuf(stdout, NULL, _IOLBF, 0);
@@ -1785,8 +1893,5 @@ int main(int argc, char **argv)
     g_both_routes = !strcmp(opt(argc, argv, "--routes", "opencl"), "both");
     sh_gpu_set_local((size_t)atol(opt(argc, argv, "--gpu-local", "256")));
     sh_width = atoi(opt(argc, argv, "--width", "110"));
-    for (size_t i = 0; i < sizeof COMMANDS / sizeof *COMMANDS; i++)
-        if (!strcmp(argv[1], COMMANDS[i].name)) return COMMANDS[i].run(argc, argv);
-    fprintf(stderr, "unknown command %s\n\n%s", argv[1], USAGE);
-    return 1;
+    return command(argc, argv);
 }

@@ -22,7 +22,7 @@ typedef struct {
     int threads;
     sh_gpu *gpu[8]; int ngpu;          /* OpenCL devices used together; 0 = CPU only */
     const char *state_path;            /* journal of the progress; NULL = none */
-    const char *found_path;            /* where a hit is written */
+    const char *found_path;            /* where a hit is written (NULL: no file, as in the made-up search of a tuning) */
     double checkpoint_secs, report_secs, max_secs;
     size_t first_unit, last_unit;      /* [first, last) in the sorted order */
     bool quiet;

@@ -91,7 +91,7 @@ enum { SH_SRC_PATTERN = 0, SH_SRC_LIST = 1, SH_SRC_GENERATOR = 2,
        SH_SRC_SUBSEQ = 3,         /* the words of the phrase are taken, in order, from the words of a text (lw: its nseq words of the list) */
        SH_SRC_LAYERS = 4 };       /* the words come from lists that follow each other; within a list any order (lw: the words, list after list) */
 enum { SH_SQ_ANY = 0, SH_SQ_STEP = 1, SH_SQ_GAP = 2, SH_SQ_DIGITS = 3, SH_SQ_SENT = 4, SH_SQ_WITH = 5,
-       SH_SQ_FREE = 6 };          /* any places, counted with the table: used when one word of the phrase is any word of the list */
+       SH_SQ_FREE = 6, SH_SQ_SPAN = 7 };          /* any places, counted with the table: used when one word of the phrase is any word of the list */
 enum { SH_SLOT_SET = 0, SH_SLOT_SAME = 1, SH_SLOT_STEP = 2 };
 typedef struct { uint8_t kind; int16_t ref; int n; const uint16_t *w; } sh_slot;
 typedef struct {
@@ -144,6 +144,7 @@ typedef struct {
     sh_tnode *tree; int ntree;
     double horizon;                /* seconds of work the model asks the plan to hold (`horizon`); 0 = not said */
     char unused[1200];             /* what the file defines and never uses, for `plan` to say */
+    char warning[400];             /* what the reader accepted and the author should look at (a last rule without `end`), or "" */
     uint8_t source[32];            /* SHA-256 over every file the model read, in order: with the costs, it fixes the plan */
 } sh_model;
 
@@ -151,9 +152,14 @@ bool sh_model_load(sh_model *m, const char *path, char *err, size_t errcap);
 /* addresses (separated by commas) to search in place of the targets of the models loaded from now on; NULL: the models' own */
 void sh_model_targets_instead(const char *list);
 
-/* cost model: seconds = candidates * t_enum / threads + valid / min(rate, threads / (t_seed + keys * t_key)) */
-typedef struct { double rate, t_enum, t_enum_electrum, t_seed, t_key, horizon; int threads; } sh_costs;
+/* cost model: seconds = candidates * t_enum / threads + valid / min(rate, threads / (t_seed + keys * t_key)).
+ * t_electrum1: one stretching of an Electrum 1.x seed on one thread, which stands for t_seed and the device there. */
+typedef struct { double rate, t_enum, t_enum_electrum, t_seed, t_key, t_electrum1, horizon; int threads; } sh_costs;
+#define SH_ELECTRUM1_SECS 0.01          /* t_electrum1 of a machine that was not measured: an ordinary processor */
 void sh_costs_default(sh_costs *c);
+/* The time of one Electrum 1.x stretching (100000 rounds of SHA-256) on one thread of this machine, measured now: `tune`
+ * keeps it.  A plan never measures: the same model with the same costs is the same plan, start after start. */
+double sh_electrum1_measure(void);
 
 /* a unit, in full */
 typedef struct {

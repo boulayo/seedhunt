@@ -42,6 +42,7 @@ void sh_costs_default(sh_costs *c)
 {
     /* per seed on one thread: preparing it, and one BIP32 key with its address (8-lane k*G where the CPU has IFMA) */
     c->rate = 75000; c->t_enum = 6e-8; c->t_enum_electrum = 1.2e-7; c->t_seed = 3e-6; c->t_key = sh_core_ec8_ready() ? 1.1e-6 : 1.1e-5; c->threads = 12;
+    c->t_electrum1 = SH_ELECTRUM1_SECS;
     c->horizon = 20 * 365.0 * 86400;
 }
 
@@ -74,10 +75,15 @@ void ss_end(sha_stream *h, uint8_t out[32])
     for (int i = 0; i < 8; i++) { out[4 * i] = (uint8_t)(h->st[i] >> 24); out[4 * i + 1] = (uint8_t)(h->st[i] >> 16); out[4 * i + 2] = (uint8_t)(h->st[i] >> 8); out[4 * i + 3] = (uint8_t)h->st[i]; }
 }
 
+/* Why the last mopen gave no file though the file is there: it is not UTF-8.  Every reader says "cannot open" when it gets
+ * no file; fail() and sh_model_load say this in its place, so the reason is told wherever the file was named. */
+static _Thread_local char g_not_utf8[400];
+
 /* opens a file the model reads, and adds its content to the digest of the model's sources (source = SHA-256(source || SHA-256(file))) */
 FILE *mopen(sh_model *m, const char *path)
 {
     FILE *f = fopen(path, "rb");
+    g_not_utf8[0] = 0;
     if (!f) return NULL;
     sha_stream h;
     ss_init(&h);
@@ -89,7 +95,14 @@ FILE *mopen(sh_model *m, const char *path)
     ss_end(&h, d + 32);
     sh_sha256(d, 64, m->source);
     rewind(f);
-    if (fread(buf, 1, 3, f) != 3 || memcmp(buf, "\xEF\xBB\xBF", 3)) rewind(f);     /* a byte-order mark (Notepad, PowerShell) is not text */
+    n = fread(buf, 1, 3, f);
+    /* UTF-16 (what `>` writes in Windows PowerShell 5, "Unicode" in Notepad): its mark, or a zero byte where text has none */
+    if (n >= 2 && ((buf[0] == 0xFF && buf[1] == 0xFE) || (buf[0] == 0xFE && buf[1] == 0xFF) || !buf[0] || !buf[1])) {
+        snprintf(g_not_utf8, sizeof g_not_utf8, "%.250s is saved as UTF-16: save it as UTF-8 (Notepad: Save as, Encoding: UTF-8)", path);
+        fclose(f);
+        return NULL;
+    }
+    if (n != 3 || memcmp(buf, "\xEF\xBB\xBF", 3)) rewind(f);     /* a byte-order mark (Notepad, PowerShell) is not text */
     return f;
 }
 
@@ -98,13 +111,17 @@ bool fail(parser *p, const char *fmt, ...)
     va_list ap;
     if (p->fatal) return false;                             /* keep the first, more precise message */
     int n = snprintf(p->err, p->errcap, "%s:%d: ", p->path, p->line);
+    if (g_not_utf8[0]) {                                    /* the file this line names was not opened, and this is why */
+        snprintf(p->err + n, p->errcap - (size_t)n, "%s", g_not_utf8);
+        g_not_utf8[0] = 0;
+        return false;
+    }
     va_start(ap, fmt);
     vsnprintf(p->err + n, p->errcap - (size_t)n, fmt, ap);
     va_end(ap);
     return false;
 }
 
-/* next non-empty line split into tokens; "quoted strings" keep their spaces and understand \" \\ \xHH */
 static void setname(char *dst, const char *src) { snprintf(dst, SH_NAME, "%s", src); }
 
 /* the value of a sum or product of numbers: tokens [a, ntok) as  number [op number ...], op one of + - * /, left to right */
@@ -149,6 +166,7 @@ static bool substitute(parser *p)
     return true;
 }
 
+/* next non-empty line split into tokens; "quoted strings" keep their spaces and understand \" \\ \xHH */
 bool next_line(parser *p)
 {
     for (;;) {
@@ -178,11 +196,22 @@ bool next_line(parser *p)
             if (*s == '"') {
                 char *d = ++s, *start = d;
                 while (*s && *s != '"') {
-                    if (*s == '\\' && s[1] == 'x' && s[2] && s[3]) { char h[3] = { s[2], s[3], 0 }; *d++ = (char)strtol(h, NULL, 16); s += 4; }
+                    if (*s == '\\' && s[1] == 'x') {         /* a byte by its number; none is zero: the text would end there */
+                        char h[3] = { s[2], s[2] ? s[3] : 0, 0 };
+                        if (!isxdigit((unsigned char)h[0]) || !isxdigit((unsigned char)h[1]) || !strtol(h, NULL, 16)) {
+                            fail(p, "in quotes, \\x takes two hexadecimal digits, not 00: \\x41 is A (a backslash is written \\\\)");
+                            p->fatal = true; return false;
+                        }
+                        *d++ = (char)strtol(h, NULL, 16); s += 4;
+                    }
                     else if (*s == '\\' && s[1]) { *d++ = s[1]; s += 2; }
                     else *d++ = *s++;
                 }
-                if (*s == '"') s++;
+                if (*s != '"') {                            /* left open, the text would silently take the rest of the line */
+                    fail(p, "a text in quotes is not closed on its line (a quote inside a text is written \\\")");
+                    p->fatal = true; return false;
+                }
+                s++;
                 *d = 0;
                 p->quoted[p->ntok] = true; p->tok[p->ntok++] = start;
             } else {
@@ -198,10 +227,10 @@ bool next_line(parser *p)
         if (p->ntok && !p->quoted[0] && !strcmp(p->tok[0], "define")) {           /* define NAME ... end define: lines kept for `insert` */
             if (p->ntok != 2 || p->nplay) { fail(p, p->nplay ? "a definition cannot hold another" : "usage: define <name>  ...lines...  end define"); p->fatal = true; return false; }
             for (int i = 0; i < p->ndef; i++) if (!strcmp(p->def[i].name, p->tok[1])) { fail(p, "%s is defined twice", p->tok[1]); p->fatal = true; return false; }
-            p->def = realloc(p->def, (size_t)(p->ndef + 1) * sizeof *p->def);
+            p->def = sh_xrealloc(p->def, (size_t)(p->ndef + 1) * sizeof *p->def);
             setname(p->def[p->ndef].name, p->tok[1]); p->def[p->ndef].used = false;
             size_t len = 0, cap = 4096;
-            char *text = malloc(cap);
+            char *text = sh_xmalloc(cap);
             int first = p->line;
             bool closed = false;
             while (fgets(p->buf, sizeof p->buf, p->f)) {
@@ -210,7 +239,7 @@ bool next_line(parser *p)
                 if (sscanf(p->buf, " %15s %15s %1s", a, b, c) == 2 && !strcmp(a, "end") && !strcmp(b, "define")) { closed = true; break; }
                 size_t l = strlen(p->buf);
                 if (l == sizeof p->buf - 1 && p->buf[l - 1] != '\n') { free(text); fail(p, "line too long (max %zu characters): split it", sizeof p->buf - 2); p->fatal = true; return false; }
-                if (len + l + 2 > cap) text = realloc(text, cap = 2 * (len + l + 2));
+                if (len + l + 2 > cap) text = sh_xrealloc(text, cap = 2 * (len + l + 2));
                 memcpy(text + len, p->buf, l); len += l;
                 if (!l || p->buf[l - 1] != '\n') text[len++] = '\n';
             }
@@ -234,7 +263,7 @@ bool next_line(parser *p)
             if (p->ntok < 3 || !evaluate(p, 2, &v)) { if (p->ntok < 3) fail(p, "usage: let <name> <number> [+|-|*|/ <number> ...]"); p->fatal = true; return false; }
             int i = 0;
             while (i < p->nvar && strcmp(p->var[i].name, p->tok[1])) i++;
-            if (i == p->nvar) { p->var = realloc(p->var, (size_t)(p->nvar + 1) * sizeof *p->var); setname(p->var[p->nvar].name, p->tok[1]); p->var[p->nvar++].used = false; }
+            if (i == p->nvar) { p->var = sh_xrealloc(p->var, (size_t)(p->nvar + 1) * sizeof *p->var); setname(p->var[p->nvar].name, p->tok[1]); p->var[p->nvar++].used = false; }
             snprintf(p->var[i].val, sizeof p->var[i].val, "%.12g", v);
             continue;
         }
@@ -258,7 +287,7 @@ bool next_line(parser *p)
     return false;
 }
 
-static void *grow(void *ptr, int n, size_t size) { return realloc(ptr, (size_t)(n + 1) * size); }
+static void *grow(void *ptr, int n, size_t size) { return sh_xrealloc(ptr, (size_t)(n + 1) * size); }
 
 
 /* ---- words chosen by their form ----
@@ -318,8 +347,8 @@ int selector_words(const char *t, uint8_t *hit)
 int words_of(parser *p, int a, uint16_t **out)
 {
     int n = 0, cap = 64, nw = sh_nwords();
-    uint16_t *w = malloc((size_t)cap * sizeof *w);
-    uint8_t *hit = malloc((size_t)nw);
+    uint16_t *w = sh_xmalloc((size_t)cap * sizeof *w);
+    uint8_t *hit = sh_xmalloc((size_t)nw);
     for (int i = a; i < p->ntok; i++) {
         const char *t = p->tok[i];
         bool minus = t[0] == '-' && t[1];
@@ -340,18 +369,18 @@ int words_of(parser *p, int a, uint16_t **out)
             }
             if (minus) { int k = 0; for (int j = 0; j < n; j++) if (!hit[w[j]]) w[k++] = w[j]; n = k; continue; }
             for (int j = 0; j < n; j++) hit[w[j]] = 0;
-            for (int x = 0; x < nw; x++) if (hit[x]) { if (n == cap) w = realloc(w, (size_t)(cap *= 2) * sizeof *w); w[n++] = (uint16_t)x; }
+            for (int x = 0; x < nw; x++) if (hit[x]) { if (n == cap) w = sh_xrealloc(w, (size_t)(cap *= 2) * sizeof *w); w[n++] = (uint16_t)x; }
             continue;
         }
         if (t[0] == '@') {
             int l = find_list(p->m, t + 1);
             if (l < 0) { free(w); free(hit); fail(p, "unknown list %s", t); return -1; }
             p->m->list[l].used = true;
-            for (int j = 0; j < p->m->list[l].n; j++) { if (n == cap) w = realloc(w, (size_t)(cap *= 2) * sizeof *w); w[n++] = p->m->list[l].w[j]; }
+            for (int j = 0; j < p->m->list[l].n; j++) { if (n == cap) w = sh_xrealloc(w, (size_t)(cap *= 2) * sizeof *w); w[n++] = p->m->list[l].w[j]; }
         } else {
             int x = sh_word_index(t);
             if (x < 0) { free(w); free(hit); fail(p, "\"%s\" is not a BIP39 word", t); return -1; }
-            if (n == cap) w = realloc(w, (size_t)(cap *= 2) * sizeof *w);
+            if (n == cap) w = sh_xrealloc(w, (size_t)(cap *= 2) * sizeof *w);
             w[n++] = (uint16_t)x;
         }
     }
@@ -371,6 +400,40 @@ bool number(parser *p, const char *t, double *v)
     return true;
 }
 
+/* A line that begins something new (a rule, a block, a target ...) met inside a block that is still open: the `end` of the
+ * block is missing.  It is said as that, with the line where the block began: the message for the line itself ("unknown
+ * order option rule") would send its reader to the wrong place.  `selectors`: the block is a rule, where `orders NAME`,
+ * `passes NAME` and `schemes NAME` are lines of its own.  True when the line is such a one (and the failure is set). */
+bool stray_opener(parser *p, const char *block, const char *name, int opened, bool selectors)
+{
+    static const char *const opener[] = { "orders", "passes", "schemes", "rule", "group", "void", "target", "target-file", "multisig", "wordlist", "plan", "list", "use",
+                                          "horizon", "earlier" };
+    if (p->quoted[0]) return false;
+    for (size_t i = selectors ? 3 : 0; i < sizeof opener / sizeof *opener; i++)
+        if (!strcmp(p->tok[0], opener[i])) { fail(p, "`%s` inside the %s %s, begun at line %d: is its `end` missing?", opener[i], block, name, opened); return true; }
+    return false;
+}
+
+/* A count (words, pins, rounds, a place): digits alone, nine at most.  Its value, or -1: "12abc", "1e3", "+5", "2.5" and ""
+ * are not counts.  Read leniently they would be 12, 1, 5, 2 and 0, and the model would say what its author did not write. */
+int whole_number(const char *t)
+{
+    size_t l = strlen(t);
+    return l && l <= 9 && strspn(t, "0123456789") == l ? atoi(t) : -1;
+}
+
+/* "A-B", two counts with B not below A; where `single` allows it, "A" alone, which is A-A */
+bool whole_range(const char *t, bool single, int *a, int *b)
+{
+    char first[12];
+    const char *dash = strchr(t, '-');
+    if (!dash) { *a = *b = whole_number(t); return single && *a >= 0; }
+    if (dash - t > 9) return false;
+    memcpy(first, t, (size_t)(dash - t)); first[dash - t] = 0;
+    *a = whole_number(first); *b = whole_number(dash + 1);
+    return *a >= 0 && *b >= *a;
+}
+
 static bool parse_orders(parser *p)
 {
     sh_model *m = p->m;
@@ -385,8 +448,10 @@ static bool parse_orders(parser *p)
     setname(os->name, p->tok[1]);
     sh_order *cur = os->n ? &os->o[os->n - 1] : NULL;       /* `minpins` right after `like` is for the last option copied */
     bool explicit_case = false;
+    const int opened = p->line;
     while (next_line(p)) {
         const char *k = p->tok[0];
+        if (stray_opener(p, "orders block", os->name, opened, false)) return false;
         if (!strcmp(k, "end")) {
             for (int i = 0; i < os->n; i++) {
                 double cw = 0;
@@ -419,7 +484,7 @@ static bool parse_orders(parser *p)
         }
         if (!strcmp(k, "minpins")) {                        /* the reading holds only with at least this many pinned positions */
             if (!cur || cur->kind != SH_ORD_FREE) return fail(p, "minpins must follow a `free` line");
-            if (p->ntok != 2 || (cur->minpins = atoi(p->tok[1])) < 0 || cur->minpins > SH_MAXW) return fail(p, "usage: minpins <number>");
+            if (p->ntok != 2 || (cur->minpins = whole_number(p->tok[1])) < 0 || cur->minpins > SH_MAXW) return fail(p, "usage: minpins <number of pins, 0..%d>", SH_MAXW);
             continue;
         }
         if (!strcmp(k, "pin")) {
@@ -435,7 +500,7 @@ static bool parse_orders(parser *p)
                 char *at = strchr(p->tok[i], '@');
                 if (!at) return fail(p, "expected word@position, got %s", p->tok[i]);
                 *at = 0;
-                int w = sh_word_index(p->tok[i]), pos = atoi(at + 1);
+                int w = sh_word_index(p->tok[i]), pos = whole_number(at + 1);
                 if (w < 0) return fail(p, "\"%s\" is not a BIP39 word", p->tok[i]);
                 if (pos < 1 || pos > SH_MAXW) return fail(p, "bad position %s", at + 1);
                 t.word[t.n] = (uint16_t)w; t.pos[t.n++] = (uint8_t)(pos - 1);
@@ -507,12 +572,12 @@ static bool parse_orders(parser *p)
         } else return fail(p, "unknown order option %s", k);
         os->n++;
     }
-    return fail(p, "orders block without end");
+    return fail(p, "the orders block %s, begun at line %d, has no `end`", os->name, opened);
 }
 
 static sh_pass *pass_new(sh_passes *ps)
 {
-    if (ps->n == ps->cap) ps->p = realloc(ps->p, (size_t)(ps->cap = ps->cap ? 2 * ps->cap : 32) * sizeof *ps->p);
+    if (ps->n == ps->cap) ps->p = sh_xrealloc(ps->p, (size_t)(ps->cap = ps->cap ? 2 * ps->cap : 32) * sizeof *ps->p);
     memset(&ps->p[ps->n], 0, sizeof *ps->p);
     return &ps->p[ps->n++];
 }
@@ -623,7 +688,7 @@ static bool parse_mask(parser *p, const char *spec, sh_passgen *g)
         int used, n = mask_pos(s, &used, set);
         if (n <= 0) return fail(p, "mask: cannot read \"%.20s\" (?l ?u ?d ?s ?a ?h ?H ??, [set], or a plain byte)", s);
         if (g->npos >= SH_PG_MAXPOS) return fail(p, "mask: more than %d positions", SH_PG_MAXPOS);
-        g->set[g->npos] = malloc((size_t)n); memcpy(g->set[g->npos], set, (size_t)n); g->setlen[g->npos] = n;
+        g->set[g->npos] = sh_xmalloc((size_t)n); memcpy(g->set[g->npos], set, (size_t)n); g->setlen[g->npos] = n;
         if (g->count > (UINT64_C(1) << 62) / (uint64_t)n) return fail(p, "mask: more than 2^62 passphrases");
         g->count *= (uint64_t)n; g->npos++;
         s += used;
@@ -642,11 +707,14 @@ static bool parse_passes(parser *p)
     sh_passes *ps = &m->passes[m->npasses];
     memset(ps, 0, sizeof *ps);
     setname(ps->name, p->tok[1]);
+    const int opened = p->line;
     while (next_line(p)) {
         if (!strcmp(p->tok[0], "end") && !p->quoted[0]) { m->npasses++; return ps->n ? true : fail(p, "empty passes block"); }
+        if (stray_opener(p, "passes block", ps->name, opened, false)) return false;
         bool pins = p->ntok >= 4 && !p->quoted[p->ntok - 2] && !strcmp(p->tok[p->ntok - 2], "pins");
-        int minpins = pins ? atoi(p->tok[p->ntok - 1]) : 0, nt = pins ? p->ntok - 2 : p->ntok;
+        int minpins = pins ? whole_number(p->tok[p->ntok - 1]) : 0, nt = pins ? p->ntok - 2 : p->ntok;
         double w;
+        if (minpins < 0 || minpins > SH_MAXW) return fail(p, "pins %s: `pins N` takes the number of pinned positions, 0..%d", p->tok[p->ntok - 1], SH_MAXW);
         if (!p->quoted[0] && !strcmp(p->tok[0], "file")) {             /* file "name" <weight>: one passphrase per line, the weight shared among them */
             if (nt != 3 || !number(p, p->tok[2], &w)) return fail(p, "usage: file \"name\" <weight> [pins N]");
             char path[1024], line[160];
@@ -672,7 +740,7 @@ static bool parse_passes(parser *p)
         if (!p->quoted[0] && (!strcmp(p->tok[0], "mask") || !strcmp(p->tok[0], "combine"))) {
             /* mask "<positions>" <weight>; combine <weight> "file" "file" [...] [sep "text"]: one entry, many passphrases */
             bool mask = !strcmp(p->tok[0], "mask");
-            sh_passgen *g = calloc(1, sizeof *g);
+            sh_passgen *g = sh_xcalloc(1, sizeof *g);
             char shown[128];
             if (mask) {
                 if (nt != 3 || !p->quoted[1] || !number(p, p->tok[2], &w)) return fail(p, "usage: mask \"?u?l?l?d?d\" <weight> [pins N]");
@@ -704,9 +772,9 @@ static bool parse_passes(parser *p)
                         while (l && (line[l - 1] == '\n' || line[l - 1] == '\r')) l--;
                         if (!l) continue;
                         if (l > 64) { fclose(f); return fail(p, "%s: a line is longer than 64 bytes", path); }
-                        g->line[L] = realloc(g->line[L], (size_t)(g->nline[L] + 1) * sizeof *g->line[L]);
-                        g->llen[L] = realloc(g->llen[L], (size_t)(g->nline[L] + 1));
-                        g->line[L][g->nline[L]] = malloc(l); memcpy(g->line[L][g->nline[L]], line, l); g->llen[L][g->nline[L]] = (uint8_t)l;
+                        g->line[L] = sh_xrealloc(g->line[L], (size_t)(g->nline[L] + 1) * sizeof *g->line[L]);
+                        g->llen[L] = sh_xrealloc(g->llen[L], (size_t)(g->nline[L] + 1));
+                        g->line[L][g->nline[L]] = sh_xmalloc(l); memcpy(g->line[L][g->nline[L]], line, l); g->llen[L][g->nline[L]] = (uint8_t)l;
                         g->nline[L]++;
                         if ((int)l > longest) longest = (int)l;
                         uint8_t ll = (uint8_t)l; ss_add(&h, &ll, 1); ss_add(&h, (const uint8_t *)line, l);
@@ -739,8 +807,8 @@ static bool parse_passes(parser *p)
                 if (!strcmp(p->tok[i], "case")) cas = true;
                 else if (!strcmp(p->tok[i], "leet")) leet = true;
                 else if ((!strcmp(p->tok[i], "append") || !strcmp(p->tok[i], "prepend")) && i + 1 < nt) {
-                    long x, y;
-                    if (sscanf(p->tok[i + 1], "%ld-%ld", &x, &y) != 2 || x < 0 || y < x) return fail(p, "variants: %s takes a range of numbers A-B", p->tok[i]);
+                    int x, y;
+                    if (!whole_range(p->tok[i + 1], false, &x, &y)) return fail(p, "variants: %s takes a range of numbers A-B", p->tok[i]);
                     if (p->tok[i][0] == 'a') { a1 = x; a2 = y; } else { b1 = x; b2 = y; }
                     i++;
                 } else return fail(p, "variants: unknown word %s", p->tok[i]);
@@ -810,7 +878,7 @@ static bool parse_passes(parser *p)
         memcpy(e->text, p->tok[0], l);
         e->len = unknown ? -1 : (int)l; e->w = w; e->minpins = minpins;
     }
-    return fail(p, "passes block without end");
+    return fail(p, "the passes block %s, begun at line %d, has no `end`", ps->name, opened);
 }
 
 static bool default_plan(parser *p);
@@ -824,8 +892,10 @@ static bool parse_schemes(parser *p)
     sh_schemes *ss = &m->schemes[m->nschemes];
     memset(ss, 0, sizeof *ss);
     setname(ss->name, p->tok[1]);
+    const int opened = p->line;
     while (next_line(p)) {
         if (!strcmp(p->tok[0], "end")) { m->nschemes++; return ss->n ? true : fail(p, "empty schemes block"); }
+        if (stray_opener(p, "schemes block", ss->name, opened, false)) return false;
         if (ss->n >= SH_MAXSCH) return fail(p, "too many schemes");
         if (p->ntok == 2 && !strcmp(p->tok[0], "other")) {                    /* a scheme or path outside the plans: weight only */
             ss->s[ss->n].scheme = -1; ss->s[ss->n].plan = 0;
@@ -836,7 +906,7 @@ static bool parse_schemes(parser *p)
         if ((p->ntok == 2 || (p->ntok == 4 && !strcmp(p->tok[2], "rounds"))) && !strcmp(p->tok[0], sh_scheme_name[SH_BRAIN])) {    /* no paths: no plan to name */
             ss->s[ss->n].scheme = SH_BRAIN; ss->s[ss->n].plan = 0; ss->s[ss->n].rounds = 1;
             if (!number(p, p->tok[1], &ss->s[ss->n].w)) return false;
-            if (p->ntok == 4 && ((ss->s[ss->n].rounds = atoi(p->tok[3])) < 1 || ss->s[ss->n].rounds > 1000000)) return fail(p, "brain ... rounds N: 1..1000000");
+            if (p->ntok == 4 && ((ss->s[ss->n].rounds = whole_number(p->tok[3])) < 1 || ss->s[ss->n].rounds > 1000000)) return fail(p, "brain ... rounds N: 1..1000000");
             ss->n++;
             continue;
         }
@@ -853,7 +923,7 @@ static bool parse_schemes(parser *p)
         for (int i = 0; i < ss->n; i++) if (ss->s[i].scheme == sc && ss->s[i].plan == pl) return fail(p, "schemes %s: %s %s is there twice", ss->name, p->tok[0], p->tok[1]);
         ss->n++;
     }
-    return fail(p, "schemes block without end");
+    return fail(p, "the schemes block %s, begun at line %d, has no `end`", ss->name, opened);
 }
 
 typedef struct { int orders, passes, schemes; } defaults;
@@ -965,13 +1035,16 @@ static bool parse_rule(parser *p, defaults d, int depth)
     setname(r->name, p->tok[1]);
     r->words = 12; r->orders = d.orders; r->passes = d.passes; r->schemes = d.schemes;
     add_tnode(m, r->name, depth, share, 'r');
+    const int opened = p->line;
+    bool closed = false;
     while (next_line(p)) {
         const char *k = p->tok[0];
-        if (!strcmp(k, "end")) break;
+        if (!strcmp(k, "end")) { closed = true; break; }
+        if (stray_opener(p, "rule", r->name, opened, true)) return false;
         if (r->has_table) return fail(p, "rule %s: after a table only `end`", r->name);
         if (!strcmp(k, "table")) { if (!parse_table(p, r)) return false; continue; }
         if (!strcmp(k, "words")) {
-            if (p->ntok != 2 || (r->words = atoi(p->tok[1])) < 1 || r->words > SH_MAXW) return fail(p, "usage: words <1..%d>", SH_MAXW);
+            if (p->ntok != 2 || (r->words = whole_number(p->tok[1])) < 1 || r->words > SH_MAXW) return fail(p, "usage: words <1..%d>", SH_MAXW);
             if (r->npat) return fail(p, "`words` must come before the patterns of the rule");
         } else if (!strcmp(k, "phrase") || !strcmp(k, "entropy") || !strcmp(k, "phrases") || !strcmp(k, "entropies") || !strcmp(k, "generator") || !strcmp(k, "subsequence") || !strcmp(k, "layers")) {
             if (sh_wordlist_id() < 0 && strcmp(k, "phrase") && strcmp(k, "phrases") && strcmp(k, "subsequence") && strcmp(k, "layers")) return fail(p, "%s: entropies are BIP39's; the electrum1 list has none", k);
@@ -993,9 +1066,11 @@ static bool parse_rule(parser *p, defaults d, int depth)
             c->rep = 1;
             for (int opt = 0; opt < 2; opt++) {                 /* `short N` and `repeat N` (both also BIP39 words), in either order */
                 if (!(p->ntok - 2 > i && p->tok[p->ntok - 1][0] && strspn(p->tok[p->ntok - 1], "0123456789") == strlen(p->tok[p->ntok - 1]))) break;
-                if (!strcmp(p->tok[p->ntok - 2], "short") && !c->shortpins) c->shortpins = atoi(p->tok[p->ntok - 1]);
+                if (!strcmp(p->tok[p->ntok - 2], "short") && !c->shortpins) {
+                    if ((c->shortpins = whole_number(p->tok[p->ntok - 1])) < 0) return fail(p, "short %s: a number of pinned positions is expected", p->tok[p->ntok - 1]);
+                }
                 else if (!strcmp(p->tok[p->ntok - 2], "repeat") && c->rep == 1) {
-                    c->rep = atoi(p->tok[p->ntok - 1]);
+                    c->rep = whole_number(p->tok[p->ntok - 1]);
                     if (c->rep < 2 || c->rep > SH_MAXW) return fail(p, "repeat takes 2..%d (how many times each word of the line stands in the phrase)", SH_MAXW);
                 }
                 else break;
@@ -1005,10 +1080,7 @@ static bool parse_rule(parser *p, defaults d, int depth)
             else if ((c->n = words_of(p, i, &c->w)) < 0) return false;
             if (!strcmp(p->tok[1], "all")) { if (c->any) return fail(p, "`all from any` makes no sense"); c->lo = c->hi = c->n; }
             else {
-                char *e;
-                c->lo = c->hi = (int)strtol(p->tok[1], &e, 10);
-                if (*e == '-') c->hi = (int)strtol(e + 1, &e, 10);
-                if (*e || c->lo < 0 || c->hi < c->lo || c->hi > SH_MAXW) return fail(p, "bad quantity %s", p->tok[1]);
+                if (!whole_range(p->tok[1], true, &c->lo, &c->hi) || c->hi > SH_MAXW) return fail(p, "bad quantity %s: N, A-B or all, up to %d", p->tok[1], SH_MAXW);
                 if (!c->any && c->hi > c->n) return fail(p, "cannot pick %d words from a list of %d", c->hi, c->n);
             }
             r->nclass++;
@@ -1016,12 +1088,18 @@ static bool parse_rule(parser *p, defaults d, int depth)
             if (!parse_require(p, r)) return false;
         } else if (!strcmp(k, "orders") || !strcmp(k, "passes") || !strcmp(k, "schemes")) {
             if (p->ntok != 2) return fail(p, "usage: %s <name>", k);
+            if ((k[0] == 'o' ? find_orders(m, p->tok[1]) : k[0] == 'p' ? find_passes(m, p->tok[1]) : find_schemes(m, p->tok[1])) < 0)      /* a new block, or a slip in the name */
+                return fail(p, "rule %s: no %s block %s above (or is the `end` of the rule, begun at line %d, missing?)", r->name, k, p->tok[1], opened);
             defaults dd = { r->orders, r->passes, r->schemes };
             p->tok[2] = p->tok[1]; p->tok[1] = p->tok[0]; p->ntok = 3;
             if (!parse_use(p, &dd)) return false;
             r->orders = dd.orders; r->passes = dd.passes; r->schemes = dd.schemes;
         } else return fail(p, "unknown statement in a rule: %s", k);
     }
+    /* The file ends inside the last rule: read as if the rule were closed, as it always was, but said.  (Inside a group
+     * the missing `end` of the group is an error anyway.) */
+    if (!closed && !p->fatal && depth == 0 && !m->warning[0])
+        snprintf(m->warning, sizeof m->warning, "warning: rule %s (line %d) has no `end`: the file ends inside it", r->name, opened);
     for (int i = 0; i < r->nreq; i++)
         if (r->req[i].maxpos > r->words) return fail(p, "rule %s: `require %s` names position %d, the rule has %d words", r->name, r->req[i].text, r->req[i].maxpos, r->words);
     if (!rule_defaults(p, r)) return false;
@@ -1050,7 +1128,7 @@ static bool parse_rule(parser *p, defaults d, int depth)
     for (int c = 0; c < r->nclass; c++) {
         sh_class *cl = &r->cls[c];
         if (cl->any) {
-            cl->w = malloc(2048 * sizeof *cl->w);
+            cl->w = sh_xmalloc(2048 * sizeof *cl->w);
             cl->n = 0;
             for (int i = 0; i < sh_nwords(); i++) if (!seen[i]) cl->w[cl->n++] = (uint16_t)i;
         }
@@ -1070,10 +1148,12 @@ static const char *g_targets_instead;
 
 void sh_model_targets_instead(const char *list) { g_targets_instead = list; }
 
-static bool parse_group(parser *p, defaults d, int depth)
+/* node: the place of the group in the tree, where its name is kept (-1: the top of the file) */
+static bool parse_group(parser *p, defaults d, int depth, int node)
 {
     /* children until `end` (or the end of the file at depth 0) */
     if (depth > 64) return fail(p, "groups inside one another more than 64 deep");
+    const int opened = p->line;
     while (next_line(p)) {
         const char *k = p->tok[0];
         double share = 1;
@@ -1084,17 +1164,18 @@ static bool parse_group(parser *p, defaults d, int depth)
         if (!strcmp(k, "use")) { if (!parse_use(p, &d)) return false; }
         else if (!strcmp(k, "group")) {
             add_tnode(p->m, p->tok[1], depth, share, 'g');
-            if (!parse_group(p, d, depth + 1)) return false;
+            if (!parse_group(p, d, depth + 1, p->m->ntree - 1)) return false;
         } else if (!strcmp(k, "rule")) { if (!parse_rule(p, d, depth)) return false; }
         else if (!strcmp(k, "void")) add_tnode(p->m, p->tok[1], depth, share, 'v');
-        else if (depth > 0) return fail(p, "unknown statement in a group: %s", k);
+        else if (depth > 0) return stray_opener(p, "group", p->m->tree[node].name, opened, false) ? false : fail(p, "unknown statement in a group: %s", k);
         else if (!strcmp(k, "target")) {
             if (p->ntok != 2 || (!g_targets_instead && !sh_targets_add(&p->m->targets, p->tok[1])))
                 return fail(p, "bad target: addresses (1, 3, bc1q, bc1p; Litecoin, Dogecoin, testnet; 0x Ethereum), public keys in hex, xpub/ypub/zpub/tpub");
         } else if (!strcmp(k, "multisig")) {                 /* multisig M <xpub> [<xpub> ...]: the seed is one of the keys */
-            int mm = p->ntok >= 3 ? atoi(p->tok[1]) : 0;
+            int mm = p->ntok >= 3 ? whole_number(p->tok[1]) : 0;
             char e2[200];
             if (p->m->targets.ms_m) return fail(p, "only one multisig line per model");
+            if (mm < 0) return fail(p, "multisig: \"%s\" is not a number of signatures (multisig <m> <xpub of each cosigner> ...)", p->tok[1]);
             if (p->ntok < 3 || !sh_targets_multisig(&p->m->targets, mm, (const char *const *)(p->tok + 2), p->ntok - 2, e2, sizeof e2))
                 return fail(p, "%s", p->ntok < 3 ? "usage: multisig <m> <xpub of each cosigner> ..." : e2);
         } else if (!strcmp(k, "target-file")) {             /* one address per line; empty lines and lines that start with # are skipped */
@@ -1165,7 +1246,7 @@ static bool parse_group(parser *p, defaults d, int depth)
                 setname(m->list[l].name, p->tok[1]); m->list[l].n = 0; m->list[l].w = NULL; m->list[l].used = false;
             }
             sh_list *L = &m->list[l];
-            L->w = realloc(L->w, (size_t)(L->n + n) * sizeof *L->w);
+            L->w = sh_xrealloc(L->w, (size_t)(L->n + n) * sizeof *L->w);
             for (int i = 0; i < n; i++) {
                 for (int j = 0; j < L->n; j++) if (L->w[j] == w[i]) return fail(p, "list %s: word \"%s\" twice", L->name, sh_word(w[i]));
                 L->w[L->n++] = w[i];
@@ -1182,7 +1263,7 @@ static bool parse_group(parser *p, defaults d, int depth)
         else if (!strcmp(k, "schemes")) { if (!parse_schemes(p)) return false; }
         else return fail(p, "unknown statement: %s", k);
     }
-    return depth == 0 ? true : fail(p, "group without end");
+    return depth == 0 ? true : fail(p, "the group %s, begun at line %d, has no `end`", p->m->tree[node].name, opened);
 }
 
 /* absolute priors: the shares of the children of one node are normalised to 1 */
@@ -1207,14 +1288,14 @@ bool sh_model_load(sh_model *m, const char *path, char *err, size_t errcap)
         char bad[120];
         if (!sh_targets_add_list(&m->targets, g_targets_instead, bad, sizeof bad)) { snprintf(err, errcap, "--target: %s", bad); return false; }
     }
-    parser *p = calloc(1, sizeof *p);
+    parser *p = sh_xcalloc(1, sizeof *p);
     p->m = m; p->path = path; p->err = err; p->errcap = errcap;
     snprintf(p->dir, sizeof p->dir, "%s", path);
     { char *sl = strrchr(p->dir, '/'), *bs = strrchr(p->dir, '\\'); if (bs > sl) sl = bs; if (sl) sl[1] = 0; else p->dir[0] = 0; }
     p->f = mopen(m, path);
-    if (!p->f) { snprintf(err, errcap, "cannot open %s", path); free(p); return false; }
+    if (!p->f) { snprintf(err, errcap, "%s%s", g_not_utf8[0] ? g_not_utf8 : "cannot open ", g_not_utf8[0] ? "" : path); free(p); return false; }
     defaults d = { -1, -1, -1 };
-    bool ok = parse_group(p, d, 0);
+    bool ok = parse_group(p, d, 0, -1);
     fclose(p->f);
     if (p->fatal) ok = false;
     if (ok && !m->nrule) ok = fail(p, "the model has no rule");
@@ -1247,7 +1328,7 @@ bool sh_model_load(sh_model *m, const char *path, char *err, size_t errcap)
     if (ok && m->targets.ms_m && !m->targets.ms_nat) ok = fail(p, "multisig: no address of the plans ends in /<change>/<index> with both steps not hardened");
     if (ok) {                                               /* what the file defines and never uses: most often a slip of the hand */
         size_t n = 0;
-        bool *pu = calloc((size_t)m->npasses + 1, 1), *su = calloc((size_t)m->nschemes + 1, 1), *lu = calloc((size_t)m->nplan + 1, 1);
+        bool *pu = sh_xcalloc((size_t)m->npasses + 1, 1), *su = sh_xcalloc((size_t)m->nschemes + 1, 1), *lu = sh_xcalloc((size_t)m->nplan + 1, 1);
         for (int i = 0; i < m->nrule; i++) { m->orders[m->rule[i].orders].used = true; pu[m->rule[i].passes] = su[m->rule[i].schemes] = true; }
         for (int i = 0; i < m->nschemes; i++) for (int j = 0; j < m->schemes[i].n; j++) if (su[i] && m->schemes[i].s[j].scheme >= 0) lu[m->schemes[i].s[j].plan] = true;
 #define UNUSED(kind, name) do { if (n + strlen(name) + 16 < sizeof m->unused) n += (size_t)snprintf(m->unused + n, sizeof m->unused - n, "%s%s %s", n ? ", " : "", kind, name); } while (0)

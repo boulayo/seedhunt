@@ -20,16 +20,19 @@
 #   - words: six "strong" words carry a mark each (moon tower food this subject real); the others come from the author's
 #     own odd sentences, the marks in the texts he copied, the drawn objects, the Latin mottos, the rune lines;
 #   - the dial: every hand lies between two numbers, and their sums (3, 13, 21) may be positions; moon, the 13, may be
-#     the passphrase.  Each family of rules is a pair: with moon among the words, and with moon as the passphrase;
+#     the passphrase.  Most families of rules are pairs: with moon among the words, and with moon as the passphrase;
 #   - order: position devices as switches, reading directions, the author's sentences as runs of consecutive words, the
 #     dated scenes as layers of a chronology, the dial as twelve sectors;
 #   - also: a word that stands twice, a short phrase of 3, 6 or 9 words, one word nobody has named, a brain wallet,
 #     wallets that do not follow BIP44, and the low-entropy families (../low-entropy).
+#   - second reading (22 Dec 2026, told where it is written, before `a-rule-nobody-has-named`): the phrase is older
+#     than the picture; the sets others published, again, on the three addresses; the numbers of the picture as numbers
+#     of words; the hidden words as passphrases where the places are fixed; a phrase longer than twelve words.
 #
 # How to read the tree
 #   level 1   what kind of puzzle this is      rule-built / words hidden one by one / outside every standard scheme
 #   level 2   which rule names the words       written words, drawn objects, the "sum 60", the layout ...
-#   level 3   moon: a word, or the passphrase  each family is a pair: with moon among the words, and without
+#   level 3   moon: a word, or the passphrase  most families are pairs: with moon among the words, and without
 #   level 4   which words (pick lines)         inside a rule every admissible set weighs the product of the odds of its words
 #   level 5   how they are ordered             position devices as switches (correlated through `case`), chains, sequences
 #   level 6   passphrase, then scheme + paths  conditional on the rule
@@ -90,6 +93,9 @@ plan el   m/0/0-2
 plan odd  m/0/0-2 m/0-2 m/44'/0'/0'/0-2 m/0'/0'/0' m/0'/0'/1' m/0'/0'/2'
 plan tarot m/44'/0'/0'/0/16 m/44'/0'/0'/0/18 m/44'/0'/0'/0/34 m/44'/0'/16'/0/0 m/44'/0'/18'/0/0 m/44'/0'/34'/0/0
 plan far  m/44'/0'/0'/0/20-21 m/44'/0'/3'/0/0 m/44'/0'/10'/0/0 m/44'/0'/13'/0/0 m/44'/0'/20'/0/0 m/44'/0'/21'/0/0
+# added 22 Dec 2026: the bare master key (what a short script of one's own does with a seed), and two more numbers
+# of the picture as address numbers: 44 (the stars a reader counted) and 60 (the halves of moon's and tower's numbers)
+plan nums m m/44'/0'/0'/0/44 m/44'/0'/0'/0/60
 
 # ---------------------------------------------------------------------------------------------------------------------
 # word lists
@@ -97,6 +103,12 @@ list strong moon tower food this subject real
 list surface24 black brave can end find first food future matter moon more one only order peace phrase picture police real seed this tower welcome world
 list sum60 lobster moon orbit portion regret scissors sniff supply tower verb year
 list sum60_rest lobster orbit portion regret scissors sniff supply verb year
+# numbers of the picture read as numbers of words in the list (22 Dec 2026).  Counted from 1: 3 able, 13 account,
+# 21 action (the sums on the dial), 10 abuse (the X), 20 act (the XX), 60 alter, 44 air.  Counted from 0: 3 about,
+# 13 accuse, 21 actor, 10 access
+list idx able account action abuse act alter air about accuse actor access
+# the written words with the plainest marks after the six strong ones: the other nine of a fifteen-word phrase
+list fifteen_rest one black order future first only eye pyramid camera mask liberty vote
 # the BIP39 words that carry a typographic mark (census: 20 words, the six strong ones among them)
 list marked_wp problem common solution spend double sign sing absent arrive public order proof   # in the order of the text
 list wp_plain about announce aware base check coin company confirm course decide define depend digital direct entire issue just key
@@ -243,6 +255,62 @@ passes moon13                    # for rules where moon is NOT among the words: 
   unknown 0.05
 end
 
+# Added 22 Dec 2026.  Two blocks for the rules where a passphrase costs little: sets that are few, places that are fixed.
+# `rerun` is for the sets others published and ran with no passphrase, or with one or two of their own.
+passes rerun
+  none 0.66
+  "moon" 0.05                    # the 13th word, also where moon is one of the twelve
+  "MOON" 0.05
+  "Moon" 0.01
+  "BITCOIN" 0.012
+  "bitcoin" 0.008
+  "TUESDAY" 0.004
+  "2020" 0.004
+  "13" 0.002
+  "LUNA" 0.004
+  "BREATHE" 0.004                # the 13th word of the 2021 map's author.  "I can't breathe" is a slogan since 2014:
+  "breathe" 0.004                # older than the three payments.  Cheap here, and nowhere else in the model
+  "Breathe" 0.002
+  unknown 0.196
+end
+# `hidden13` is for the twins of the rules whose places are fixed (a `pins 2` line of `with_moon` never acts there, so
+# those rules were searched with no passphrase only).  No `none` line: with no passphrase they are the units of the
+# rules they are twins of.  The strings are the non-BIP39 words the picture hides (acrostic, cipher, mottos, capitals),
+# the numbers of the dial, the date of the payments as the picture writes dates (MM.DD.YY), the author's own lines.
+passes hidden13
+  "BITCOIN" 0.12
+  "bitcoin" 0.08
+  "Bitcoin" 0.04
+  "TUESDAY" 0.03
+  "Tuesday" 0.03
+  "RUSSIA" 0.03
+  "LUNA" 0.03
+  "luna" 0.02
+  "moon" 0.05
+  "MOON" 0.05
+  "2020" 0.04
+  "13" 0.03
+  "21" 0.02                      # the sum on the hand that has no label
+  "X" 0.02                       # "black day number X"
+  "10" 0.01
+  "05.10.20" 0.02                # 10 May 2020, the day of the three payments, written like the 11.03.20 of the picture
+  "10.05.20" 0.01
+  "10.05.2020" 0.01
+  "CHaRLy" 0.02
+  "Charly" 0.01
+  "CHR" 0.01
+  "BLM" 0.02
+  "черный день" 0.02
+  "чёрный день" 0.02
+  "Сумма двух чисел" 0.01        # "sum of two numbers", the caption of the hand that has no label
+  "сумма двух чисел" 0.01
+  "Order and stability" 0.01     # the author's own line, in yellow cursive
+  "subject" 0.02                 # the underlined word, if it is not one of the twelve
+  "BREATHE" 0.01
+  "breathe" 0.01
+  unknown 0.20
+end
+
 # ---------------------------------------------------------------------------------------------------------------------
 # scheme and paths.  `other` = a scheme or a path outside the plans above, and a wallet-made phrase with a wrong checksum.
 schemes random_seed              # a phrase generated by a wallet (the strong words look like it: 85-90 %)
@@ -254,7 +322,8 @@ schemes random_seed              # a phrase generated by a wallet (the strong wo
   brain 0.005                   # the phrase typed into a brain wallet: unlikely for a phrase a wallet made
   electrum2 el 0.05
   bip39 tarot 0.003             # the cards' numbers as address or account
-  other 0.082
+  bip39 nums 0.004              # the bare master key; 44 and 60 as address numbers (22 Dec 2026)
+  other 0.078
 end
 
 schemes handmade                 # a phrase put together word by word: few wallets of 2020 take a wrong checksum
@@ -267,7 +336,14 @@ schemes handmade                 # a phrase put together word by word: few walle
   raw core 0.15
   electrum2 el 0.02
   bip39 tarot 0.003
-  other 0.157
+  bip39 nums 0.004
+  other 0.153
+end
+
+schemes typed-by-hand            # a short phrase typed where any words are taken (Electrum's BIP39 box warns and goes on)
+  raw core 0.80
+  raw alt 0.05
+  other 0.15
 end
 
 # ---------------------------------------------------------------------------------------------------------------------
@@ -404,6 +480,19 @@ orders map2021                               # the numbered map posted on Reddit
     pin 0.90 subject@1 camera@2 order@3 mask@4 real@5 day@10 pyramid@11
 end
 
+orders dial15                                # fifteen words: the sums of the dial as they are, 3 and 13 (22 Dec 2026)
+  free 1
+    pin 0.90 tower@3
+    pin 0.90 moon@13
+    pin 0.35 subject@1
+    pin $x_is_ten black@10
+    pin 0.45 eye@9 pyramid@11
+    pin 0.08 camera@2 mask@4 liberty@7
+    pin 0.06 vote@12
+    pin 0.06 vote@15
+    minpins 3
+end
+
 use orders devices
 use passes with_moon
 use schemes random_seed
@@ -495,7 +584,7 @@ end define
 group closed-readings 0.25
 
   # TEXT.  The other words are written words: the author's own odd sentences, and the marks in the texts he copied.
-  # Every family below is a pair of rules: the first has moon among the twelve words ($moon_word), its twin has moon as
+  # Most families below are pairs of rules: the first has moon among the twelve words ($moon_word), its twin has moon as
   # the passphrase and twelve words without it ($moon_pass, orders `*-m13`).  tower and food are in; this, subject and
   # real very likely (`almost-certain`); the rest comes from a small pool (`text-pool`), each word with its own odds.
   # The order is weighed by the position devices of `orders devices`.
@@ -1020,7 +1109,170 @@ group closed-readings 0.25
       end
     end
   end
-  void a-rule-nobody-has-named 0.7114
+  # =================================================================================================================
+  # SECOND READING (22 Dec 2026).  What a new look at the sources and at the threads added.  Each idea has rules of its
+  # own, so the units of the rules above keep their names; the shares come out of `a-rule-nobody-has-named` below.
+  #
+  # How the author worked, as far as the chain shows.  On 10 May 2020, five months before the picture, three new
+  # addresses that begin with 1 were paid within 28 minutes from one wallet (0.2, 0.112 and 0.2 BTC) and never touched
+  # again: "bitcoins for the black day number X".  So the phrase - and its passphrase, if it has one - is older than
+  # most of what the picture shows: its words were not chosen for the picture, the picture was built around them, and a
+  # string born with the events of the summer cannot be the passphrase.  The prize is called 0.2 BTC, not 0.512: the
+  # three addresses are more likely three stashes than one wallet, and then the prize is the first address of its own.
+
+  # PUBLISHED SETS, AGAIN.  Twelve-word sets that others posted and ran in every order: against the prize address only,
+  # on its first address (some on the second and the eleventh), nearly always with no passphrase; one of the published
+  # negatives compared a hash shifted by one byte.  Here every order of each set, on the three addresses and the paths
+  # of this model, with the 13th words of the picture: 30 million seeds for a set and a passphrase, seven minutes.
+  group published-again 0.012
+    rule set-classic 0.16                      # the set most threads end up with
+      pick all from moon tower food real only black first this subject seed future world
+      orders plain
+      passes rerun
+    end
+    rule set-thirteen 0.12                     # twelve of a pool of thirteen (2 Aug 2026)
+      pick 12 from moon tower real black subject time first food this proof order receive mask
+      orders plain
+      passes rerun
+    end
+    rule set-single-elements 0.08              # "the single elements" of the same author
+      pick all from day add two black real subject food moon tower this first order
+      orders plain
+      passes rerun
+    end
+    rule set-objects-2026 0.10                 # posted on 15 Feb 2026; the published run compared a shifted hash
+      pick all from subject camera food mask police life liberty world moon black tower real
+      orders plain
+      passes rerun
+    end
+    rule set-best-twelve 0.10                  # run in May 2026 with ten passphrases, first address only
+      pick all from moon tower food this real subject black weapon pyramid world brave face
+      orders plain
+      passes rerun
+    end
+    rule set-with-stock 0.07                   # September 2026: run with black fixed at the tenth place
+      pick all from moon tower food this subject real black one order stock life vote
+      orders plain
+      passes rerun
+    end
+    rule set-with-win 0.04                     # a sample phrase of August 2024
+      pick all from moon tower food real black subject time proof only win world face
+      orders plain
+      passes rerun
+    end
+    rule set-with-history 0.04                 # posted in January 2025, never run
+      pick all from moon tower need system agree history order real subject food black day
+      orders plain
+      passes rerun
+    end
+    rule set-clock-overlay 0.06                # the words a clock laid over the picture points at; it has no moon
+      pick all from order camera more second this vote black liberty real punch mask address
+      orders plain
+      passes rerun
+    end
+    rule set-narrative 0.03                    # a story told with the picture; it has none of the strong words
+      pick all from black peace love health change future vote blue city march work mask
+      orders plain
+      passes rerun
+    end
+    rule set-fifteen 0.06                      # twelve of fifteen (May 2025, never reported); "freedom" is not a word
+      pick 12 from black this order find real subject food truth hidden future power moon tower welcome
+      orders plain
+      passes rerun
+    end
+    rule skeleton-2021 0.10                    # the twelve-place skeleton of 2021 with its two open places, and no passphrase:
+      passes rerun                             # `ten-fixed` and `mixture-moon13` hold it only with moon as the passphrase
+      phrase 1 subject camera tower mask police ? liberty ? eye black pyramid vote
+    end
+    rule medium-prefix 0.04                    # the ten words of the "Medium" list in its order, and two open words
+      passes rerun
+      phrase 1 moon tower food this real subject address add ten black ? ?
+      phrase 1 moon tower food this real subject address total ten black ? ?
+    end
+  end
+
+  # NUMBERS AS WORDS.  The one numeric reading with a signal counts the words of the list from 1: moon is word 1149
+  # and tower word 1842, and 11 + 49 = 18 + 42 = 60.  Read the same way the numbers of the picture are words too (list
+  # `idx`): the sums on the dial are able, account and action.  One to three of them among the twelve, the others from
+  # the texts, where two places are pinned.
+  group numbers-as-words 0.006
+    rule text-numbers $moon_word
+      insert with-moon
+      insert almost-certain
+      pick 1-3 odds 1 from @idx
+      insert text-pool
+      orders devices2
+    end
+    rule text-numbers-moon13 $moon_pass
+      insert moon-is-the-passphrase
+      insert almost-certain
+      pick 1-3 odds 1 from @idx
+      insert text-pool
+      orders devices2-m13
+    end
+  end
+
+  # SIXTY, AND THE WORD THE CHECKSUM GIVES.  Eleven words of the list have a four-digit number whose halves add up to
+  # 60, moon and tower among them (`sum60`).  A phrase put together from them has room for one more word, and with
+  # eleven words chosen the twelfth is whatever makes the checksum right: the last word, one of 128.  `sum60-all` above
+  # lets the twelfth word stand anywhere, which is twelve times the work and lies mostly beyond the plan.
+  group sixty-and-checksum 0.002
+    rule sum60-last 1
+      pick all from @sum60
+      pick 1 from any
+      require not (n12 >= 1000 and n12 / 100 + n12 % 100 == 60)     # the twelfth place holds the word that is not of the eleven
+      orders plain
+      passes rerun
+    end
+  end
+
+  # A 13TH WORD WHERE THE PLACES ARE FIXED.  The hidden words of `with_moon` ask for two pinned places, which a rule
+  # with no `free` order never has: so the rules whose order is the layout, and the twelve marked words, were searched
+  # with no passphrase only.  These are their twins with the passphrases of `hidden13`, and nothing else changed.
+  group thirteenth-word-on-fixed-places 0.004
+    rule layout-13th 0.55
+      pick 4-6 odds 30 from @strong
+      pick 0-1 odds 6 from black
+      pick 0-8 odds 1 from @located_rest
+      orders layout
+      passes hidden13
+    end
+    rule surface24-13th 0.05
+      words 24
+      pick all from @surface24
+      orders layout
+      passes hidden13
+    end
+    rule marks-twelve-13th 0.10
+      pick all from moon tower food this subject real problem common solution arrive public
+      pick 1 from sing sign
+      orders plain
+      passes hidden13
+    end
+    rule three-hands-13th 0.05
+      words 3
+      pick all from tower moon
+      pick 1 from any
+      orders plain
+      passes hidden13
+    end
+    rule six-words-13th 0.10
+      words 6
+      pick 5-6 odds 30 from @strong
+      pick 0-1 odds 5 from black one order eye pyramid future first only seed world
+      pick 0-1 odds 1 from any
+      orders plain
+      passes hidden13
+    end
+    rule nine-words-13th 0.15
+      words 9
+      pick all from @strong
+      pick 3 odds 1 from black one order eye pyramid camera mask liberty future first only seed world brave day vote police
+      orders plain
+      passes hidden13
+    end
+  end
+  void a-rule-nobody-has-named 0.6874        # 0.7114 before the second reading took 0.024
 end
 
 # =====================================================================================================================
@@ -1042,8 +1294,8 @@ group hidden-one-by-one 0.50
 end
 
 # =====================================================================================================================
-# 3. OUTSIDE: not 12 words (the sums 13 and 21 on the dial exceed 12), a word used twice, a non-standard derivation,
-#    a phrase that cannot be read off the picture at all.
+# 3. LOW ENTROPY.  The other ways out of the twelve words read off the picture come after it: a short phrase (4), a
+#    longer one (5), and at the very end what no standard scheme describes.
 # low-entropy phrases (test vectors, repeated words, small numbers, weak generators ...): a group of its own, written by
 # make_low_entropy.py.  Its share (0.001) is an estimate: coins on such phrases are usually taken within minutes.
 include "../low-entropy/low-entropy.inc"
@@ -1081,7 +1333,45 @@ group short-phrase 0.004
     pick 3 odds 1 from black one order eye pyramid camera mask liberty future first only seed world brave day vote police
     orders plain
   end
+  # added 22 Dec 2026: the same short phrases whatever their checksum.  The rules above take a phrase of six or nine
+  # words only when its checksum happens to be right (one order in four, one in eight); typed by hand where any words
+  # are taken, every order is a phrase.
+  rule six-words-any-checksum 0.05
+    words 6
+    pick 5-6 odds 30 from @strong
+    pick 0-1 odds 5 from black one order eye pyramid future first only seed world
+    pick 0-1 odds 1 from any
+    orders plain
+    passes rerun
+    schemes typed-by-hand
+  end
+  rule nine-words-any-checksum 0.10
+    words 9
+    pick all from @strong
+    pick 3 odds 1 from black one order eye pyramid camera mask liberty future first only seed world brave day vote police
+    orders plain
+    passes rerun
+    schemes typed-by-hand
+  end
+end
+
+# =====================================================================================================================
+# 5. A LONGER PHRASE (22 Dec 2026).  Nothing in the picture says twelve.  The page most people made a BIP39 phrase with
+#    in 2020 (Ian Coleman's, versions 0.3.9 to 0.5.2 read again) offers FIFTEEN words unless told otherwise, on its BIP44
+#    tab: addresses that begin with 1, like the three here; hardware wallets give twenty-four.  And in a longer phrase
+#    the sums of the dial need no forcing: tower is the 3rd word, moon the 13th, and the hand without a label points at
+#    the 21st.  [estimate] one chance in ten, taken from the share of what lies outside.  Fifteen words in an unknown
+#    order cannot be searched: the rule is the corner where the dial holds and the other nine words are the written
+#    words with the plainest marks; `surface24` and its twin above are the twenty-four written words in reading order.
+group longer-phrase 0.10
+  rule fifteen 0.004
+    words 15
+    pick all from @strong
+    pick 9 from @fifteen_rest
+    orders dial15
+  end
+  void fifteen-to-24-words-in-an-order-nobody-knows 0.996
 end
 
 # what none of the readings above holds: a phrase made in a way no standard scheme describes
-void outside-every-standard-scheme 0.246
+void outside-every-standard-scheme 0.146

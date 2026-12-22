@@ -24,9 +24,13 @@ phrase this picture", and lines in an invented alphabet. Many of those words are
   words, the dated scenes as layers of a chronology, the dial as twelve sectors;
 - **other kinds of wallet**: a word that stands twice, a phrase of 3, 6 or 9 words, one word nobody has named, a
   brain wallet, unusual paths, Electrum seeds, and the families of [`low-entropy`](../low-entropy/).
+- **a second reading** (December 2026): the sets others published, in every order and on the three addresses; the
+  numbers of the picture as numbers of words in the list; the hidden words as passphrases where the places are
+  fixed; a phrase of fifteen words, which is what the most used page of 2020 made unless told otherwise.
 
-The model looks for the prize and for two addresses that the same wallet funded on 10 May 2020. A quarter of the
-whole is given to "outside every standard scheme", which no program can search.
+The model looks for the prize and for two addresses that the same wallet funded on 10 May 2020. A seventh of the
+whole is given to "outside every standard scheme" and a tenth to a phrase longer than twelve words in an order nobody
+knows: no program can search either.
 
 ## Running it
 
@@ -35,15 +39,15 @@ seedhunt plan blm
 ```
 
 ```text
-10988378 units hold 2.7774% of the probability, 60.5% of what the readings hold
-(the readings hold 4.5888% of everything: the rest cannot be searched at all)
+10828138 units hold 3.0656% of the probability, 61.3% of what the readings hold
+(the readings hold 4.9978% of everything: the rest cannot be searched at all)
 time for these units: 120.0 d at 75000 seeds/s on 4 threads; the rest is beyond the horizon (--horizon)
 
 probability covered as time goes by (units in the order they run):
-  1 hour      0.53636%   (127717 units finished)
-  1 day       1.07661%   (753272 units finished)
-  1 week      1.74281%   (2116987 units finished)
-  1 month     2.25174%   (4788500 units finished)
+  1 hour      0.56143%   (131650 units finished)
+  1 day       1.21028%   (719843 units finished)
+  1 week      1.93064%   (2014060 units finished)
+  1 month     2.49282%   (4781769 units finished)
 ```
 
 The figures say what the model is: a long list of cheap bets. After a day almost a quarter of what the readings hold

@@ -63,6 +63,7 @@ end                                          # ? or * any word; @seen one of a l
 # rule hidden-in-a-text                      # the words stand in a text, in the order of the phrase, among other words
 #   subsequence 1 "story.txt"                # every choice of twelve of its words of the list
 #   subsequence 1 step 10 "story.txt"        # ... one in each run of ten words, from any starting word
+#   subsequence 1 span 60 "story.txt"        # ... all twelve within sixty words that follow each other
 #   subsequence 1 any 1 gap 20 "story.txt"   # ... close together, and one word of the phrase is not in the text at all
 #   subsequence 1 backwards "story.txt"      # ... read from its last word to its first
 # end

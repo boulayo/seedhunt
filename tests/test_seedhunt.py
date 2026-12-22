@@ -67,7 +67,7 @@ def units(model, cwd):
     assert rc == 0, (rc, err, pathlib.Path(cwd, model).read_text(encoding="utf-8"))   # a model of random words: show it if it fails
     rows = []
     for line in out.splitlines():
-        m = re.match(r"\s*(\d+)\s+([\d.]+)\s+([\d.]+)\s+\S+ \S+\s+\S+ \S+\s+(\S+)\s+(.*)$", line)
+        m = re.match(r"\s*(\d+)\s+([\d.]+(?:e-\d+)?)\s+([\d.]+(?:e-\d+)?)\s+\S+ \S+\s+\S+ \S+\s+(\S+)\s+(.*)$", line)    # a small share: 3.21e-07
         if m:
             rows.append((int(m.group(1)), float(m.group(2)), m.group(5)))
     total = float(re.search(r"units? holds? ([\d.]+)%", out).group(1))
@@ -381,9 +381,13 @@ end
     check(f"where: a phrase is found in the unit that enumerates it ({nw} phrases); a foreign phrase is not in the plan", okw and nw >= 8 and rc == 3 and "NOT IN THE PLAN" in out)
     cmds = (["plan", "enum.model", "--top", "500"], ["where", "enum.model", ph[0]], ["--help"], ["selftest", "--gpu", "off"], ["gpus"], ["bench", "--gpu", "off"],
             ["tune", "enum.model", "--tune", "w.tune", "--tune-secs", "1"], ["run", "enum.model", "--tune", "w.tune", "--journal", "none", "--max-time", "3", "--report", "1"],
-            ["check", "--plan", "m/44'/0'/0'/0/0-1 m/84'/0'/0'/0/0", "army van defense carry jealous true garbage claim echo media make crunch"])
-    longest = max((len(l), cmd[0], l) for cmd in cmds for l in run(*cmd, cwd=tmp)[1].splitlines())
-    check("output: no line of any command is longer than 110 characters", longest[0] <= 110, longest)
+            ["check", "--plan", "m/44'/0'/0'/0/0-1 m/84'/0'/0'/0/0", "army van defense carry jealous true garbage claim echo media make crunch"],
+            ["check", "army van zoo carry", "--pass", "x" * 70], ["check", "army van zoo carry", "--pass", "a" + "\u0436" * 31],       # long, and two bytes a letter
+            ["where", "enum.model", ph[0], "--pass", "x" * 70], ["where", "enum.model", ph[0], "--pass", "a" + "\u0436" * 80])
+    outs = [(cmd[0], run(*cmd, cwd=tmp)[1]) for cmd in cmds]
+    longest = max((len(l), name, l) for name, out in outs for l in out.splitlines())
+    whole = all("\ufffd" not in out and ("--pass" not in cmd or 'passphrase "' in out) for cmd, (_, out) in zip(cmds, outs))
+    check("output: no line of any command is longer than 110 characters, and a long passphrase is shortened between two characters", longest[0] <= 110 and whole, longest)
 
     # the parser refuses what it cannot honour; a probability floor does not hang the planner
     def bad(name, text, needle):
@@ -451,7 +455,8 @@ end
     rco1, outo1, _ = run("overlap", "enum.model", "--samples", "200", "--horizon", "1e9", cwd=tmp)
     wasted = lambda o: float(re.search(r"also holds: ([\d.]+)%", o).group(1))
     check("overlap: a rule written twice shows half of the work as double; the single rule shows what its own order options share",
-          rco == 0 and abs(wasted(outo) - 50) < 12 and rco1 == 0 and wasted(outo1) < wasted(outo), (outo[-300:], outo1[-200:]))
+          rco == 0 and abs(wasted(outo) - 50) < 12 and rco1 == 0 and wasted(outo1) < wasted(outo) and re.search(r"where the doubles are .*:\n  (r|again) +(r|again) +\d", outo) is not None,
+          (outo[-300:], outo1[-200:]))
     # `short` is a BIP39 word and an option of pick: it is the option only with a number after it at the end of the line
     def picked(line):
         text = HEAD + "passes p\n  none 1\nend\nschemes s\n  raw core 1\nend\norders o\n  free 1\nend\nuse orders o\nuse passes p\nuse schemes s\n" \
@@ -1357,6 +1362,8 @@ end
     rules = [("step 3", 4, lambda pl, se: max(q - 3 * i for i, q in enumerate(pl)) - min(q - 3 * i for i, q in enumerate(pl)) <= 2
                                            and min(q - 3 * i for i, q in enumerate(pl)) >= 0),
              ("gap 2", 4, lambda pl, se: all(b - a <= 2 for a, b in zip(pl, pl[1:]))),
+             ("span 6", 4, lambda pl, se: pl[-1] - pl[0] <= 5),
+             ("from 3 span 4", 3, lambda pl, se: pl[0] >= 3 and pl[-1] - pl[0] <= 3),
              ("digits 6", 4, lambda pl, se: phone_ok(pl, 6)),
              ("sentences 0", 3, lambda pl, se: all(b - a == 1 for a, b in zip(se, se[1:]))),
              ("sentences 1", 3, lambda pl, se: all(1 <= b - a <= 2 for a, b in zip(se, se[1:]))),
@@ -1399,7 +1406,7 @@ end
                 if outside:
                     rc, o2, _ = run("where", "sqr.model", "--tune", "none", "--horizon", "1e9", outside, cwd=tmp)
                     if "NOT IN THE PLAN" not in o2: okr = False; whyr.append((rule, "where outside", o2[-150:]))
-    check("subsequence with a rule (step, gap, digits, sentences, with, from): the candidates itertools keeps under the same rule, in "
+    check("subsequence with a rule (step, gap, span, digits, sentences, with, from): the candidates itertools keeps under the same rule, in "
           "order, from a text and from its outline, whole and in blocks; where tells inside from outside", okr, whyr[:3])
     # subsequence with `any 1`: one word of the phrase is any word of the list, at any place; the others follow the rule over the gap
     def sqa_ref(toks, N, keep):
@@ -1420,6 +1427,7 @@ end
               ("any 1 step 3", lambda lv, pl, se: max(q - 3 * k for k, q in zip(lv, pl)) - min(q - 3 * k for k, q in zip(lv, pl)) <= 2
                                                   and min(q - 3 * k for k, q in zip(lv, pl)) >= 0),
               ("gap 2 any 1", lambda lv, pl, se: all(pl[i + 1] - pl[i] <= 2 * (lv[i + 1] - lv[i]) for i in range(len(pl) - 1))),
+              ("any 1 span 5", lambda lv, pl, se: pl[-1] - pl[0] <= 4),
               ("any 1 with 2 of 2 5 9", lambda lv, pl, se: len(set(pl) & {2, 5, 9}) >= 2),
               ("any 1 sentences 0", lambda lv, pl, se: all(se[i + 1] - se[i] == lv[i + 1] - lv[i] for i in range(len(se) - 1)))]
     oka, whya = True, []
@@ -1450,7 +1458,7 @@ end
     rcx, ox, ex = run("plan", "sqa.model", "--tune", "none", cwd=tmp)
     if rcx == 0 or "does not go with" not in (ox + ex): oka = False; whya.append(("any with digits is accepted", (ox + ex)[-200:]))
     check("subsequence any 1: one word of the phrase is any word of the list, at any place, the others following the rule over the gap "
-          "(plain, step, gap, with, sentences): the candidates of itertools, each as many times, in blocks; where; `digits` refused",
+          "(plain, step, gap, span, with, sentences): the candidates of itertools, each as many times, in blocks; where; `digits` refused",
           oka, whya[:3])
 
     # subsequence backwards: the text read from its last word; the same units and phrases as the text turned round by hand
@@ -1460,7 +1468,7 @@ end
         toks = [(random.choice(pool) if random.random() < 0.6 else None, random.random() < 0.3) for i in range(13)]
         fwd = " ".join(("_" if w is None else w) + (" ." if e else "") for w, e in toks)
         rev = " ".join((". " if e else "") + ("_" if w is None else w) for w, e in reversed(toks))
-        for rule in ("", "step 3", "gap 2", "sentences 0", "with 2 of 2 5 9", "digits 5", "any 1 step 3", "from 3 step 4"):
+        for rule in ("", "step 3", "gap 2", "span 6", "sentences 0", "with 2 of 2 5 9", "digits 5", "any 1 step 3", "from 3 step 4"):
             res = []
             for text in (f"backwards {rule} {fwd}", f"{rule} {rev}"):
                 pathlib.Path(tmp, "sqb.model").write_text(HEAD.format(t=tgt0, pre="", plan="m/0", passes="none 1", scheme="raw core 1",

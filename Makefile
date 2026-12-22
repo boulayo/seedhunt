@@ -3,7 +3,11 @@
 # seedhunt - build: `make` (Linux, or MSYS2/MinGW on Windows), `make windows` (cross-build of seedhunt.exe),
 # `make test`, `make asan` (address + undefined-behaviour sanitizers, for the memory checks).
 
-CC      ?= gcc
+# make's own default for CC is cc, so `CC ?= gcc` would never act: gcc, unless the command line or the environment
+# names another compiler
+ifeq ($(origin CC),default)
+  CC     = gcc
+endif
 CFLAGS  ?= -O3 -g0
 WARN     = -Wall -Wextra
 # the dialect everything is tested in; gcc 15 would pick C23, for which glibc calls functions of its version 2.38
@@ -23,6 +27,7 @@ WINALIGN = -Wa,-muse-unaligned-vector-move
 ifeq ($(OS),Windows_NT)
   EXE  = seedhunt.exe
   LIBS = -static -lpthread -lwinmm
+  ARCH += $(WINALIGN)
 else
   EXE  = seedhunt
   LIBS = -lpthread -ldl -lm

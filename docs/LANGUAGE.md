@@ -40,7 +40,9 @@ has one recipe per file.
 ## Writing a file
 
 One statement per line; `#` starts a comment; indentation is free. A block (`passes`, `schemes`, `orders`, `group`,
-`rule`, `table`, `define`) runs to its `end`. A file may be UTF-8 with or without a byte order mark.
+`rule`, `table`) runs to its `end`; a `define` runs to `end define`, because the lines it keeps may hold an `end` of
+their own. A file may be UTF-8 with or without a byte order mark (UTF-16, which Windows PowerShell 5 writes with `>`,
+is refused: save the file as UTF-8).
 
 **Words.** Wherever words are listed, a token can stand for several words of the list:
 
@@ -52,6 +54,11 @@ One statement per line; `#` starts a comment; indentation is free. A block (`pas
 | `*` or `?` alone | every word |
 | `~crunh`, `~~crunh` | the words one typing mistake away (a letter changed, missing or added), or two; two letters swapped are two mistakes |
 | `-word`  `-@name`  `-s*` | takes words away from what the line has gathered so far |
+
+These forms are understood where a set of words is listed: `list`, `pick ... from`, the tiers of a `table` and the
+places of a `phrase` (all but the `-` forms there). Elsewhere a word is written in full: a `pin`, a `chain` and a
+`template` take single words (the `?` of a template is an open place); `layers` takes words and `@lists`, and `seq`,
+`follow` and `together` take `@lists` only, so a form that is wanted there goes into a `list` first.
 
 **Lists.** `list NAME tokens...` names a set of words; several lines with the same name add up, and all of them must
 come before the first line that uses the list.
@@ -181,7 +188,7 @@ microsecond, so give deep ranges a plan of their own and a scheme line with a sm
 | line | the passphrases |
 |---|---|
 | `none w` | no passphrase |
-| `"text" w` | this text. `\"`, `\\` and `\xHH` are understood |
+| `"text" w` | this text. `\"`, `\\` and `\xHH` (a byte by its two hexadecimal digits, never `00`) are understood |
 | `file "list.txt" w` | one per line of the file, sharing the weight; empty lines are skipped, and `#` is a character like any other |
 | `variants "moon" w [case] [append A-B] [prepend A-B] [leet]` | the text and its variants: `case` adds moon, MOON, Moon; `append`/`prepend` a number of the range; `leet` writes a e i o s t also as 4 3 1 0 5 7 |
 | `mask "?u?l?d" w` | every text of that shape, in one unit: `?l` a-z, `?u` A-Z, `?d` 0-9, `?s` signs, `?a` all of them, `?h` `?H` hex digits, `[abc]` a set, `??` a question mark |
@@ -406,6 +413,7 @@ knows the cost:
 |---|---|
 | `step B` | the i-th word of the phrase lies in the i-th run of B words of the text, the runs starting at any word (B from 2 to 32) |
 | `gap G` | two words that follow each other in the phrase are at most G words apart in the text |
+| `span W` | all the words of the phrase lie within W words of the text that follow each other: a key nobody knows, on a text as long as a note or a page |
 | `digits D` | the places, written one after the other, make D digits that can be read back in one way only: a key written as a string of digits |
 | `sentences K` | each word comes from one of the K + 1 sentences after the sentence of the word before it (0: one word a sentence) |
 | `with K of P P ...` | at least K of the listed places are taken: a key that is almost right |

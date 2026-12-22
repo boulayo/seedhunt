@@ -8,9 +8,15 @@
 #ifndef SH_CRYPTO_HASH_H
 #define SH_CRYPTO_HASH_H
 
+#include <stdbool.h>
 #include "defs.h"
 
 void sh_sha256(const uint8_t *data, size_t len, uint8_t out[32]);
+/* the same digest as sh_sha256, with the SHA instructions where the processor has them: for hashing by the million (the ids of
+ * the units of a plan).  The reference route does not use it. */
+void sh_sha256_quick(const uint8_t *data, size_t len, uint8_t out[32]);
+/* true when sh_sha256_quick runs on the SHA instructions (they are there and its self-check against sh_sha256 passed) */
+bool sh_sha256_quick_fast(void);
 void sh_sha256d(const uint8_t *data, size_t len, uint8_t out[32]);       /* SHA-256 of the SHA-256 */
 void sh_hash160(const uint8_t *data, size_t len, uint8_t out[20]);       /* RIPEMD-160 of the SHA-256 */
 

@@ -2,6 +2,8 @@
 /* SPDX-FileCopyrightText: 2026 Leonardo Boulay */
 /* core.c - see core.h. */
 #include "core.h"
+#include "ui.h"
+#include <stdlib.h>
 
 #ifdef _WIN32
 #include <windows.h>
@@ -55,6 +57,36 @@ FILE *sh_fopen_alone(const char *path, bool *busy)
     return f;
 }
 #endif
+static void no_memory(size_t n)
+{
+    char amount[48];
+    if (n >= 1048576) snprintf(amount, sizeof amount, "%.0f MB", (double)n / 1048576.0); else snprintf(amount, sizeof amount, "%zu bytes", n);
+    sh_ui_leave();                                          /* the fixed report gives the screen back first: the line must stay on it */
+    fprintf(stderr, "out of memory (%s more were asked for): a smaller plan needs less, see --max-units and --horizon\n", amount);
+    exit(1);
+}
+
+void *sh_xmalloc(size_t n)
+{
+    void *p = malloc(n);
+    if (!p && n) no_memory(n);
+    return p;
+}
+
+void *sh_xcalloc(size_t n, size_t size)
+{
+    void *p = calloc(n, size);
+    if (!p && n && size) no_memory(size && n > (size_t)-1 / size ? (size_t)-1 : n * size);
+    return p;
+}
+
+void *sh_xrealloc(void *p, size_t n)
+{
+    void *q = realloc(p, n);
+    if (!q && n) no_memory(n);
+    return q;
+}
+
 int sh_appendable(const char *path)
 {
     FILE *f = fopen(path, "ab");
@@ -163,25 +195,37 @@ size_t sh_phrase_text(const sh_phrase *p, char *out)
     return n;
 }
 
-bool sh_phrase_parse(sh_phrase *p, const char *text)
+bool sh_phrase_parse_why(sh_phrase *p, const char *text, char *why, size_t cap)
 {
     char buf[64];
     p->n = 0;
+    if (why && cap) why[0] = 0;
     while (*text) {
         while (*text == ' ' || *text == '\t' || *text == '\n' || *text == '\r') text++;
         if (!*text) break;
         size_t l = 0;
         while (text[l] && text[l] != ' ' && text[l] != '\t' && text[l] != '\n' && text[l] != '\r') l++;
-        if (l >= sizeof buf || p->n >= SH_MAXW) return false;
-        for (size_t i = 0; i < l; i++) buf[i] = (char)(text[i] >= 'A' && text[i] <= 'Z' ? text[i] + 32 : text[i]);
-        buf[l] = 0;
-        int w = sh_word_index(buf);
-        if (w < 0) return false;
+        if (p->n >= SH_MAXW) { if (why) snprintf(why, cap, "the phrase has more than %d words", SH_MAXW); return false; }
+        int w = -1;
+        if (l < sizeof buf) {
+            for (size_t i = 0; i < l; i++) buf[i] = (char)(text[i] >= 'A' && text[i] <= 'Z' ? text[i] + 32 : text[i]);
+            buf[l] = 0;
+            w = sh_word_index(buf);
+        }
+        if (w < 0) {                                         /* the word and its place: a slip of the hand is found at once */
+            size_t shown = l;
+            if (shown > 40) { shown = 40; while (shown && ((unsigned char)text[shown] & 0xC0) == 0x80) shown--; }      /* whole characters */
+            if (why) snprintf(why, cap, "word %d of the phrase, \"%.*s\", is not in the %s list", p->n + 1, (int)shown, text, sh_wordlist_name());
+            return false;
+        }
         p->w[p->n++] = (uint16_t)w;
         text += l;
     }
+    if (!p->n && why) snprintf(why, cap, "the phrase has no word");
     return p->n > 0;
 }
+
+bool sh_phrase_parse(sh_phrase *p, const char *text) { return sh_phrase_parse_why(p, text, NULL, 0); }
 
 /* ---- SHA-256 of one short block (the entropy of a phrase) ---- */
 static const uint32_t K256[64] = {
@@ -437,10 +481,10 @@ void sh_targets_add_prog(sh_targets *t, const uint8_t *prog, int kind, const cha
 {
     if (t->n == t->cap) {
         t->cap = t->cap ? 2 * t->cap : 16;
-        t->h160 = realloc(t->h160, (size_t)t->cap * sizeof *t->h160);
-        t->prog = realloc(t->prog, (size_t)t->cap * sizeof *t->prog);
-        t->kind = realloc(t->kind, (size_t)t->cap);
-        t->addr = realloc(t->addr, (size_t)t->cap * sizeof *t->addr);
+        t->h160 = sh_xrealloc(t->h160, (size_t)t->cap * sizeof *t->h160);
+        t->prog = sh_xrealloc(t->prog, (size_t)t->cap * sizeof *t->prog);
+        t->kind = sh_xrealloc(t->kind, (size_t)t->cap);
+        t->addr = sh_xrealloc(t->addr, (size_t)t->cap * sizeof *t->addr);
     }
     memset(t->prog[t->n], 0, 32);
     memcpy(t->prog[t->n], prog, (size_t)kind_len(kind));
@@ -454,7 +498,7 @@ void sh_targets_add_prog(sh_targets *t, const uint8_t *prog, int kind, const cha
     if ((uint32_t)t->n * 2 > t->nslot) {                    /* keep the table at most half full */
         t->nslot = t->nslot ? 2 * t->nslot : 64;
         free(t->slot);
-        t->slot = calloc(t->nslot, sizeof *t->slot);
+        t->slot = sh_xcalloc(t->nslot, sizeof *t->slot);
         for (int i = 0; i < t->n; i++) tinsert(t, i);
     } else tinsert(t, t->n - 1);
 }
@@ -648,7 +692,7 @@ bool sh_targets_multisig_plan(sh_targets *t, const sh_plan *pl, char *err, size_
         uint32_t a = pl->node[pl->node[i].parent].index, b = pl->node[i].index;
         if ((a | b) & SH_HARD) continue;
         if (ms_index(t, pl, i) >= 0) continue;
-        t->ms_at = realloc(t->ms_at, (size_t)(t->ms_nat + 1) * sizeof *t->ms_at);
+        t->ms_at = sh_xrealloc(t->ms_at, (size_t)(t->ms_nat + 1) * sizeof *t->ms_at);
         t->ms_at[t->ms_nat].c = a; t->ms_at[t->ms_nat].i = b;
         for (int x = 0; x < t->ms_nx; x++) {
             uint8_t cc1[32], k1[33], cc2[32];
@@ -667,7 +711,7 @@ void sh_targets_copy_multisig(sh_targets *dst, const sh_targets *src)
     dst->ms_m = src->ms_m; dst->ms_nx = src->ms_nx; dst->any_ms = src->any_ms;
     memcpy(dst->ms_cc, src->ms_cc, sizeof dst->ms_cc); memcpy(dst->ms_key, src->ms_key, sizeof dst->ms_key);
     free(dst->ms_at);
-    dst->ms_at = src->ms_nat ? malloc((size_t)src->ms_nat * sizeof *dst->ms_at) : NULL;
+    dst->ms_at = src->ms_nat ? sh_xmalloc((size_t)src->ms_nat * sizeof *dst->ms_at) : NULL;
     if (src->ms_nat) memcpy(dst->ms_at, src->ms_at, (size_t)src->ms_nat * sizeof *dst->ms_at);
     dst->ms_nat = src->ms_nat;
 }

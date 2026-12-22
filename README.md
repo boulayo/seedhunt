@@ -68,6 +68,9 @@ opened in the folder of the program (on Windows: type `cmd` in the address bar o
 seedhunt run one-word-missing --journal none
 ```
 
+The guides write the command as `seedhunt`: that is what cmd takes; in PowerShell type `.\seedhunt`, on Linux
+`./seedhunt`.
+
 [`examples/one-word-missing.model`](examples/one-word-missing.model) is an address and eleven words, with a `?` where
 the seventh should be. The first run measures the machine, once (a minute, more with graphics cards); then:
 

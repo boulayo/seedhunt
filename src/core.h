@@ -22,6 +22,13 @@ FILE *sh_fopen_alone(const char *path, bool *busy);
 /* can the file be appended to?  0: no; 1: yes, and it is empty or not there (it is not made for the asking); 2: yes, and it holds something */
 int sh_appendable(const char *path);
 
+/* Memory that is there, or the program ends with a line that says how much was asked for: a plan of millions of units
+ * takes hundreds of megabytes at a time, and a NULL carried on would stop the program a little later with no word of why.
+ * A request for no bytes may give NULL. */
+void *sh_xmalloc(size_t n);
+void *sh_xcalloc(size_t n, size_t size);
+void *sh_xrealloc(void *p, size_t n);
+
 #define SH_MAXW 24                     /* longest phrase, in words */
 #define SH_MAXTEXT (SH_MAXW * 35)      /* longest phrase text: 24 words of up to 34 bytes (Korean in NFKD) and the spaces */
 #define SH_MAXNODES 96
@@ -50,6 +57,8 @@ const char *sh_word(int i);
 int sh_word_index(const char *s);                        /* -1 when s is not a BIP39 word */
 size_t sh_phrase_text(const sh_phrase *p, char *out);    /* words joined by single spaces; returns the length (no terminator) */
 bool sh_phrase_parse(sh_phrase *p, const char *text);    /* false on an unknown word or a bad count */
+/* the same, and what is wrong with the text in a few words for the person who typed it (the word that is not of the list) */
+bool sh_phrase_parse_why(sh_phrase *p, const char *text, char *why, size_t cap);
 
 /* BIP39 checksum (any length that is a multiple of 3 words, 3..24: one bit of checksum for every three words) */
 bool sh_bip39_valid(const sh_phrase *p);
@@ -180,6 +189,16 @@ static inline void sh_fit(char *s, size_t width)
         if (chars == width - 3) cut = i;
         if (++chars > width) { s[cut] = s[cut + 1] = s[cut + 2] = '.'; s[cut + 3] = 0; return; }
     }
+}
+
+/* A share in percent with `dec` decimals, at least `width` characters wide.  One that is not zero but too small to show a
+ * digit that way is written 3.21e-07: a small probability must not read as none.  out: room for 32 characters. */
+static inline const char *sh_percent(char *out, double v, int width, int dec)
+{
+    double least = 0.5;
+    for (int i = 0; i < dec; i++) least /= 10;
+    if (v > 0 && v < least) snprintf(out, 32, "%*.2e", width, v); else snprintf(out, 32, "%*.*f", width, dec, v);
+    return out;
 }
 
 /* a count for people: every digit below a million, scientific notation from there on (3.142e10), whatever the size */

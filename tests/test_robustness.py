@@ -99,6 +99,22 @@ with tempfile.TemporaryDirectory() as TMP:
     refused("check: a target that is no address is named", ["check", "zoo zoo", "--target", "04aaaa"], "bad address 04aaaa")
     refused("a passphrase of more than 256 bytes is refused", ["check", "zoo zoo", "--pass-hex", "61" * 257], "more than 256 bytes")
     refused("--pass-hex: a digit that is not hexadecimal is refused", ["check", "zoo zoo", "--pass-hex", "6g"], "--pass-hex: pairs of hexadecimal digits")
+    rc, out = run("frobnicate", "--bogus")
+    check("an unknown command is named in one line, not under the whole usage text", rc == 1 and len(out.splitlines()) == 1 and "unknown command frobnicate" in out, (rc, out[:300]))
+    rc, out = run("check", "zoo zoo", "--pass", "-h")
+    check("-h is the help only where a name is expected: after --pass it is the passphrase", rc == 0 and 'passphrase "-h" (2 bytes)' in out, (rc, out[:300]))
+    rc, out = run("plan", six, "-h")
+    check("-h after a command shows the usage text", rc == 0 and out.startswith("seedhunt ") and "usage: seedhunt COMMAND" in out, (rc, out[:200]))
+    refused("check names the word of the phrase that is not in the list", ["check", "army van defnse carry"], 'word 3 of the phrase, "defnse", is not in the english list')
+    refused("where names the word of the phrase that is not in the list", ["where", six, "army zoo vann carry", *QUIET], 'word 3 of the phrase, "vann", is not in the english list')
+    for units in ("5x", "2-1", "0", "-3", "1-x"):
+        refused("--units %s is refused: a unit, a range or a start is expected" % units, ["run", six, *QUIET, "--journal", "none", "--units", units], "--units %s: A, A-B or A- is expected" % units)
+    refused("--units beyond the plan is refused, with the size of the plan", ["run", six, *QUIET, "--journal", "none", "--units", "7-9"], "--units 7-9: the plan has 6 units")
+    three = model("three", HEAD + "".join("rule r%d 1\n  words 2\n  phrase 1 %s %s\nend\n" % (i, w, w) for i, w in enumerate(("zoo", "army", "van"))))
+    for units, count in (("3", 1), ("2-", 2), ("2-99", 2), ("1-2", 2), ("1-", 3)):          # three units of one phrase each
+        rc, out = run("run", three, *QUIET, "--journal", "none", "--units", units)
+        ran = re.search(r"seed phrases tried in this run: (\d+)", out)
+        check("--units %s runs %d of three units" % (units, count), rc == 0 and ran and int(ran.group(1)) == count, (rc, out[-300:]))
     rc, usage = run("help")
     long_lines = [ln for ln in usage.splitlines() if len(ln) > 110]
     check("the usage text has no line over 110 characters", rc == 0 and not long_lines, long_lines[:2])
@@ -179,6 +195,14 @@ with tempfile.TemporaryDirectory() as TMP:
           rc == 0 and re.search(r"^ +v +1\.000 +50\.00000%", out, re.M) and re.search(r"default +m/44'/0'/0'/0/0-4", out), (rc, out[-500:]))
     rc, out = run("where", str(pathlib.Path(TMP, "sum0.model")), "van army zoo carry", *QUIET)
     check("where: a phrase that only the order without pins reaches is in the plan", rc == 0 and "IN THE PLAN: 1 unit" in out, (rc, out[-300:]))
+    # a share too small for the decimals of its column is not written as zero
+    tiny = model("tiny", HEAD + "void rest 1e9\n" + ZOO)
+    rc, out = run("plan", tiny, *QUIET)
+    check("plan: a share too small for the decimals of a column is written 1.00e-07, never 0.00000",
+          rc == 0 and re.search(r"^ +1 +1\.00e-07 +1\.00e-07 .* raw/p r zoo zoo$", out, re.M) and "1 unit holds 1.00e-07% of the probability" in out
+          and re.search(r"^  r +1\.00e-07 +1\.00e-07 +1\.00e-07 +100\.0%", out, re.M) and not re.search(r"\b0\.0+%? ", out), (rc, out[-500:]))
+    rc, out = run("overlap", tiny, *QUIET, "--samples", "50")
+    check("overlap: a plan without a phrase held twice has no heading of an empty table", rc == 0 and "0.0% of the plan" in out and "where the doubles are" not in out, (rc, out[-300:]))
 
     # --------------------------------------------------------------------------------------- 4. models with mistakes
     mistakes = [
@@ -194,11 +218,38 @@ with tempfile.TemporaryDirectory() as TMP:
         ("layers that must hold words not in a list", HEAD + "rule r 1\n  words 2\n  layers 1 must gold / vote\nend\n", ":9: layers: must @list"),
         ("a tier of a table with no word", HEAD + "rule r 1\n  words 2\n  table\n    place 1 moon -moon 0.5\n  end\nend\n", ":10: table: place 1: a tier with no word"),
         ("a chain that names a word twice", HEAD + "orders o\n  chain 1 army>van>army\nend\nuse orders o\n" + FOUR, "no order option applies"),
+        ("a block that is not closed before the next statement", HEAD + "orders o\n  free 1\n" + ZOO, ":9: `rule` inside the orders block o, begun at line 7: is its `end` missing?"),
+        ("a rule that is not closed before the next", HEAD + "rule a 1\n  words 2\n  phrase 1 zoo zoo\n" + ZOO, ":10: `rule` inside the rule a, begun at line 7: is its `end` missing?"),
+        ("a rule that is not closed before a block", HEAD + "rule a 1\n  words 2\n  phrase 1 zoo zoo\npasses ps\n  none 1\nend\n" + ZOO,
+         ":10: rule a: no passes block ps above (or is the `end` of the rule, begun at line 7, missing?)"),
+        ("a table that is not closed before the next rule", HEAD + "rule t 1\n  words 2\n  table\n    place 1 zoo 1\n    place 2 zoo 1\n" + ZOO,
+         ":12: `rule` inside the table of the rule t, begun at line 9: is its `end` missing?"),
+        ("a group that is not closed", HEAD + "group g 1\n" + ZOO, ":11: the group g, begun at line 7, has no `end`"),
+        ("a block that is not closed at the end of the file", HEAD + ZOO + "orders o\n  free 1\n", ":12: the orders block o, begun at line 11, has no `end`"),
+        ("a number of words with letters after it", HEAD + "rule r 1\n  words 2abc\n  phrase 1 zoo zoo\nend\n", ":8: usage: words <1..24>"),
+        ("pins that is not a number", HEAD + 'passes ps\n  "moon" 1 pins two\nend\nuse passes ps\n' + ZOO, ":8: pins two: `pins N` takes the number of pinned positions"),
+        ("a quantity with a letter after it", HEAD + "rule r 1\n  pick 1x from zoo army\nend\n", ":8: bad quantity 1x"),
+        ("a place of a table that is not a number", HEAD + "rule r 1\n  words 2\n  table\n    place 1st zoo 1\n  end\nend\n", ":10: table: `place N ...` with N from 1 to 2"),
+        ("a text in quotes that is not closed", HEAD + 'passes ps\n  "moon 1\nend\nuse passes ps\n' + ZOO, ":8: a text in quotes is not closed"),
+        ("a \\x that is not followed by two hexadecimal digits", HEAD + 'passes ps\n  "ab\\xZZcd" 1\nend\nuse passes ps\n' + ZOO, ":8: in quotes, \\x takes two hexadecimal digits"),
+        ("a byte zero in a text", HEAD + 'passes ps\n  "ab\\x00cd" 1\nend\nuse passes ps\n' + ZOO, ":8: in quotes, \\x takes two hexadecimal digits, not 00"),
     ]
     for name, text, needle in mistakes:
         refused("a model is refused, with the line: " + name, ["plan", model("mistake", text), *QUIET], needle)
     rc, out = run("plan", model("bom", b"\xef\xbb\xbf# saved by an editor that marks UTF-8\n" + (HEAD + ZOO).encode()), *QUIET)
     check("a model that starts with a byte order mark loads", rc == 0 and "raw/p r zoo zoo" in out, (rc, out[-300:]))
+    for name, data in (("with its mark", b"\xff\xfe" + (HEAD + ZOO).encode("utf-16-le")), ("without a mark", (HEAD + ZOO).encode("utf-16-le"))):
+        refused("a model saved as UTF-16 %s is refused, and the message says what to do" % name, ["plan", model("utf16", data), *QUIET], "is saved as UTF-16: save it as UTF-8")
+    model("utf16", b"\xff\xfe" + ZOO.encode("utf-16-le"))
+    refused("an included file saved as UTF-16 is named, with the line that includes it", ["plan", model("includes", HEAD + 'include "utf16.model"\n'), *QUIET],
+            "includes.model:7: ")
+    rc, out = run("plan", model("escapes", HEAD + 'passes ps\n  "a\\x41\\"\\\\" 1\nend\nuse passes ps\n' + ZOO), *QUIET)
+    check('a text in quotes understands \\x41, \\" and \\\\', rc == 0 and 'pass="aA\\"\\\\"' in out, (rc, out[-300:]))
+    rc, out = run("plan", model("open", HEAD + ZOO[:-len("end\n")]), *QUIET)
+    check("a file that ends inside its last rule loads, with a warning that names the rule and its line",
+          rc == 0 and "raw/p r zoo zoo" in out and "warning: rule r (line 7) has no `end`: the file ends inside it" in out, (rc, out[-400:]))
+    rc, out = run("plan", model("closed", HEAD + ZOO), *QUIET)
+    check("a file whose last rule is closed has no warning", rc == 0 and "warning" not in out, (rc, out[-300:]))
     rc, out = run("plan", model("brain", "target %s\nschemes s\n  brain 1\nend\nuse schemes s\n%s" % (NOBODY, ZOO)), *QUIET)
     check("a model of brain wallets alone needs no plan of paths", rc == 0 and "brain r zoo zoo" in out, (rc, out[-300:]))
     for path in sorted(ROOT.glob("campaigns/**/*.model")) + sorted(ROOT.glob("examples/*.model")):
@@ -308,6 +359,38 @@ with tempfile.TemporaryDirectory() as TMP:
     rc5, out5 = run("run", six, *tune, "--journal", "none", "--units", "1-1", timeout=1800)
     check("a tuning written by another version of the program, on this machine, is used as it is",
           rc5 == 0 and "measuring this machine" not in out5 and "tuning from" in out5 and "another machine" not in out5, (rc5, out5[:300]))
+    # the made-up search of a tuning is in English words and writes no file: the word list of the model and the folder do not matter
+    italian = str(ROOT / "examples" / "italian-phrase.model")
+    other = ["--tune", "italian.tune", "--tune-secs", "0.2"]
+    rc6, out6 = run("tune", italian, *other, timeout=1800)
+    rc7, out7 = run("plan", italian, *other, "--top", "0")
+    check("a model with another word list is tuned like any other, and its plan uses the tuning",
+          rc6 == 0 and "saved in italian.tune" in out6 and rc7 == 0 and "tuning from italian.tune" in out7, (rc6, out6[-300:], rc7, out7[:300]))
+    blocked = pathlib.Path(TMP, "blocked")
+    (blocked / "FOUND.txt").mkdir(parents=True)              # where a file of hits could not be written
+    p = subprocess.run([EXE, "tune", "--plan", "m/0/0", "--tune", "none", "--tune-secs", "0.2"], capture_output=True, text=True, encoding="utf-8", errors="replace",
+                       cwd=blocked, timeout=1800, env=ENV)
+    check("a tuning needs no file of hits: it measures also where none can be written", p.returncode == 0 and "tuned:" in p.stdout and "cannot write" not in p.stdout + p.stderr,
+          (p.returncode, (p.stdout + p.stderr)[-300:]))
+    # a seed of Electrum 1.x has a cost that is measured by `tune` and kept: the plan is the same at every start
+    e1 = model("e1", "wordlist electrum1\ntarget %s\nplan core m/0/0-1 m/1/0\nschemes s\n  electrum1 core 1\nend\nuse schemes s\n"
+               "rule one 3\n  phrase 1 like just love know never want time out there make look ?\nend\n"
+               "rule two 1\n  phrase 1 like just love know never want time out there make ? ?\nend\n" % NOBODY)
+    kept = pathlib.Path(TMP, "italian.tune").read_text(encoding="utf-8") if rc6 == 0 else ""
+    cost = re.findall(r"^electrum1 ([\d.]+)$", kept, re.M)
+    check("`tune` keeps the time of a seed of Electrum 1.x in the file", len(cost) == 1 and 1e-4 <= float(cost[0]) <= 10, kept[-200:])
+    plans = [run("plan", e1, "--tune", t)[1] for t in ("none", "none", "italian.tune", "italian.tune")]
+    ids = [run("ids", e1, "--tune", t)[1] for t in ("none", "none", "italian.tune", "italian.tune")]
+    check("a plan of Electrum 1.x seeds is the same at every start, without a tuning and with one",
+          plans[0] == plans[1] and plans[2] == plans[3] and ids[0] == ids[1] and ids[2] == ids[3] and "electrum1/core two" in plans[0], plans[0][-300:])
+    time_of = lambda text: re.search(r"^ +\d+ +[\d.]+ +[\d.]+ +(\S+ \S+) +\S+ \S+ +\S+ +electrum1/core two", text, re.M)
+    pathlib.Path(TMP, "slow.tune").write_text(re.sub(r"^electrum1 .*$", "electrum1 0.5", kept, flags=re.M), encoding="utf-8")
+    pathlib.Path(TMP, "before.tune").write_text(re.sub(r"^electrum1 .*\n", "", kept, flags=re.M), encoding="utf-8")
+    rc8, slow = run("plan", e1, "--tune", "slow.tune")
+    rc9, before = run("plan", e1, "--tune", "before.tune")
+    check("the plan takes that time from the tuning, and a tuning written before it was kept is read as it is",
+          rc8 == 0 and rc9 == 0 and time_of(plans[2]) and time_of(slow) and time_of(slow).group(1) != time_of(plans[2]).group(1) and "tuning from before.tune" in before
+          and time_of(before), (rc8, rc9, slow[-200:], before[-200:]))
 
     # ------------------------------------------------------------------------------------ 9. Windows: a double click
     # started in a console of its own, as a double click in File Explorer starts it, the program waits for Enter before

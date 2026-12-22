@@ -281,7 +281,7 @@ sh_gpu *sh_gpu_open(int index, bool allow_cpu, size_t batch, char *err, size_t e
     if (index >= 0) { if (index >= n) { snprintf(err, errcap, "no OpenCL device number %d", index); return NULL; } pick = index; }
     else for (int i = 0; i < n && pick < 0; i++) if (d[i].type & CL_DEVICE_TYPE_GPU || allow_cpu) pick = i;
     if (pick < 0) { snprintf(err, errcap, "no GPU among the OpenCL devices"); return NULL; }
-    sh_gpu *g = calloc(1, sizeof *g);
+    sh_gpu *g = sh_xcalloc(1, sizeof *g);
     cl_int e = 0;
     snprintf(g->name, sizeof g->name, "%s", d[pick].name);
     g->batch = g->batch_max = batch; g->slice = 32;
@@ -308,7 +308,7 @@ sh_gpu *sh_gpu_open(int index, bool allow_cpu, size_t batch, char *err, size_t e
     if (!e) g->u = cl.CreateBuffer(g->ctx, CL_MEM_READ_WRITE, items * 64, NULL, &e);
     if (!e) g->t = cl.CreateBuffer(g->ctx, CL_MEM_READ_WRITE, items * 64, NULL, &e);
     if (e) { snprintf(err, errcap, "OpenCL error %d while setting up %s", e, g->name); sh_gpu_close(g); return NULL; }
-    g->buf = malloc(items * sizeof *g->buf);
+    g->buf = sh_xmalloc(items * sizeof *g->buf);
 #ifdef _WIN32
     timeBeginPeriod(1);                                     /* sleeps of a millisecond instead of the default 15.6 ms tick */
 #endif
@@ -328,14 +328,14 @@ sh_gpu *sh_gpu_open_cuda(int index, size_t batch, char *err, size_t errcap)
     if (!cu_load()) { snprintf(err, errcap, "no CUDA: %s", cu.why); return NULL; }
     if (index < 0) index = 0;
     if (index >= sh_gpu_cuda_count() || cu.DeviceGet(&dev, index) != 0) { snprintf(err, errcap, "no CUDA device number %d", index); return NULL; }
-    sh_gpu *g = calloc(1, sizeof *g);
+    sh_gpu *g = sh_xcalloc(1, sizeof *g);
     g->cuda = true; g->batch = g->batch_max = batch; g->slice = 32; g->maxwg = 1024;      /* the limit of a CUDA block */
     cu.DeviceGetName(name, sizeof name - 1, dev);
     snprintf(g->name, sizeof g->name, "%.90s (CUDA driver)", name);
     if ((e = cu.CtxCreate_v2(&g->cctx, CU_CTX_SCHED_BLOCKING_SYNC, dev)) != 0) { snprintf(err, errcap, "CUDA error %d while creating a context on %s", e, g->name); free(g); return NULL; }
     /* the context is now current in this thread; every later call makes it current for its own duration, so any thread may use the device */
     size_t bodylen = strlen(sh_kernel_ptx);
-    char *image = malloc(bodylen + 128);
+    char *image = sh_xmalloc(bodylen + 128);
     e = 1;
     for (int v = 0; v < 2 && e; v++) {
         size_t hl = strlen(ptx_head[v]);
@@ -359,7 +359,7 @@ sh_gpu *sh_gpu_open_cuda(int index, size_t batch, char *err, size_t errcap)
         snprintf(err, errcap, "CUDA error %d while reserving memory on %s", e, g->name);
         goto fail;
     }
-    g->buf = malloc(g->cap * sizeof *g->buf);
+    g->buf = sh_xmalloc(g->cap * sizeof *g->buf);
     sentinels(g);
     cu.CtxPopCurrent_v2(&g->cold);
     return g;

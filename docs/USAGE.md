@@ -25,6 +25,9 @@ and stops.
 - **Linux:** take `seedhunt` from the releases (it needs glibc 2.34 or later: Ubuntu 22.04, Debian 12, RHEL 9 and
   later), or build it with `make` (gcc, no library needed). `make windows` cross-builds `seedhunt.exe` with MinGW-w64.
 
+The commands of this guide are written `seedhunt ...`, as cmd takes them in the folder of the program: in PowerShell
+type `.\seedhunt ...`, on Linux `./seedhunt ...` (or put the folder on the PATH).
+
 Nothing else is needed to search on the processor: it hashes eight phrases at once with AVX-512, four with AVX2, one
 otherwise (see [Speed](#speed)). A graphics card is used through OpenCL, which comes with the drivers of NVIDIA, AMD
 and Intel cards: `seedhunt gpus` lists what it sees.
@@ -236,6 +239,10 @@ measurement made with the nearest number, and says so (`measured with other path
 hand, with the paths of that model, and starts the file afresh: run it after a driver update, a change of power
 settings, or for a model whose plan derives many more keys than the one measured.
 
+The file also keeps the time one seed of Electrum 1.x takes on this machine (`electrum1`, in seconds); without a
+tuning, or with one written before that line existed, 10 ms is assumed. Either way the figure is a fixed one, so a
+model with such seeds gives the same plan, with the same units, at every start.
+
 - `seedhunt gpus` lists the cards; `--gpu` takes `auto` (the first), `all`, `off`, or names from that list (`0,1`).
   `tune` measures every card whatever `--gpu` says.
 - NVIDIA cards have a second route through the CUDA driver (`--gpu cuda`, `cuda0,cuda1`). `tune --routes both`
@@ -306,7 +313,7 @@ A run:
 | `--found FILE` | where a hit is written |
 | `--checkpoint S` | seconds between two saves of the journal (default 300) |
 | `--max-time S` | stop after S seconds |
-| `--units A-B` | only the units A to B of the plan, numbered as `plan` lists them |
+| `--units A-B` | only the units A to B of the plan, numbered as `plan` lists them; `A`: that unit alone; `A-`: from A to the end |
 | `--ui MODE` | `auto` (the fixed report in a terminal, lines elsewhere), `plain` (no colours), `lines` |
 | `--report S` | seconds between two report lines (default 10) |
 | `--priority P` | `low` (default) or `normal` |

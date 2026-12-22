@@ -32,6 +32,9 @@ typedef struct {
 bool fail(parser *p, const char *fmt, ...);                 /* the message "file:line: ..."; returns false */
 bool next_line(parser *p);                                  /* the next line, split into tokens */
 bool number(parser *p, const char *t, double *v);
+bool stray_opener(parser *p, const char *block, const char *name, int opened, bool selectors);   /* a line of the top inside a block */
+int whole_number(const char *t);                            /* a count written in digits alone, or -1 */
+bool whole_range(const char *t, bool single, int *a, int *b);   /* "A-B" (and "A" when single): two counts, B not below A */
 int words_of(parser *p, int a, uint16_t **out);             /* the words named by tokens a.. (lists, forms, words) */
 int selector_words(const char *t, uint8_t *hit);            /* the words of the list a form stands for */
 FILE *mopen(sh_model *m, const char *path);                 /* opens a file the model reads, and adds it to its digest */

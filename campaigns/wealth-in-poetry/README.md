@@ -14,12 +14,13 @@ of that wallet. The address is `1K4ezpLybootYF23TM4a8Y4NyP7auysnRo`.
 
 ## What the model reads
 
-[`wealth-in-poetry.model`](wealth-in-poetry.model) holds seventeen groups of readings: the two worked examples and
+[`wealth-in-poetry.model`](wealth-in-poetry.model) holds twenty-one groups of readings: the two worked examples and
 their stories, the rule of the coordinates on the whole article, the story of the grandfather sentence by sentence,
 the densest paragraph, phrases of more than twelve words, a count that starts at the title, a word of the article
 as the passphrase, less usual paths, one word that is not in the text at all, the words the page sets apart, one
-word a paragraph, words read by their first four letters, words of a few themes, words the pictures show, and the
-letter's phrase shifted along the list. The header of the model lists them; each is argued again just before the lines
+word a paragraph, words read by their first four letters, words of a few themes, words the pictures show, the
+letter's phrase shifted along the list, twelve words of one paragraph or within a stretch as long as a note, the rule
+of the coordinates with another step, the addresses of the coins split from Bitcoin, and the two keys crossed. The header of the model lists them; each is argued again just before the lines
 that search it.
 
 The article is not copied here. [`texts/`](texts/) holds its **outlines**: the words of the BIP39 list in their
@@ -35,14 +36,14 @@ seedhunt plan wealth-in-poetry
 ```
 
 ```text
-5184 units hold 10.9681% of the probability, 95.0% of what the readings hold
-(the readings hold 11.5427% of everything: the rest cannot be searched at all)
-time for these units: 31.7 d at 75000 seeds/s on 4 threads; the rest is beyond the horizon (--horizon)
+5216 units hold 11.7269% of the probability, 93.6% of what the readings hold
+(the readings hold 12.5258% of everything: the rest cannot be searched at all)
+time for these units: 33.0 d at 75000 seeds/s on 4 threads; the rest is beyond the horizon (--horizon)
 
 probability covered as time goes by (units in the order they run):
-  1 hour      3.69976%   (4695 units finished)
-  1 day       7.15248%   (4923 units finished)
-  1 week     10.35357%   (5062 units finished)
+  1 hour      3.96872%   (4752 units finished)
+  1 day       7.43415%   (5004 units finished)
+  1 week     10.94802%   (5155 units finished)
 ```
 
 Eight tenths of the model's belief are on "not found by counting words": nothing says that the phrase can be derived

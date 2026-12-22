@@ -16,6 +16,7 @@ typedef struct {
     double ege[SH_MAXW + 2];           /* ege[k]: share of all the orders that lie in the frames with at least k pins */
     double *suf2;                      /* suf2[i]: over the frames from i on, the best density a frame can reach when it also holds orders of the other options */
     int any;                           /* the frame without pins, -1 if none */
+    int32_t *at; uint32_t nat;         /* at[mask]: the place of the frame with these switches after the ranking, -1 none (sh_unit_get asks for every unit of a plan) */
 } frames;
 
 /* a word is forced in a shell when its pick line gives all its words */
@@ -67,8 +68,8 @@ int pins_of(const sh_order *o, const int *use, uint32_t mask, int16_t pinned[SH_
 static void free_frames(int N, const sh_order *o, const int *use, int g, frames *f)
 {
     int total = 1 << g, nc = o->ncase ? o->ncase : 1;
-    double *w = malloc((size_t)total * (size_t)nc * sizeof *w), wsum[SH_MAXCASE] = {0}, cw = 0;
-    int *np = malloc((size_t)total * sizeof *np);
+    double *w = sh_xmalloc((size_t)total * (size_t)nc * sizeof *w), wsum[SH_MAXCASE] = {0}, cw = 0;
+    int *np = sh_xmalloc((size_t)total * sizeof *np);
     int16_t pinned[SH_MAXW];
     for (int c = 0; c < nc; c++) cw += o->ncase ? o->casew[c] : 1;
     for (int T = 0; T < total; T++) {
@@ -80,8 +81,8 @@ static void free_frames(int N, const sh_order *o, const int *use, int g, frames 
         }
     }
     f->n = 0;
-    f->mask = malloc((size_t)total * sizeof *f->mask); f->q = malloc((size_t)total * sizeof *f->q); f->best = malloc((size_t)total * sizeof *f->best);
-    f->exact = malloc((size_t)total * sizeof *f->exact); f->perms = malloc((size_t)total * sizeof *f->perms); f->npin = malloc((size_t)total * sizeof *f->npin);
+    f->mask = sh_xmalloc((size_t)total * sizeof *f->mask); f->q = sh_xmalloc((size_t)total * sizeof *f->q); f->best = sh_xmalloc((size_t)total * sizeof *f->best);
+    f->exact = sh_xmalloc((size_t)total * sizeof *f->exact); f->perms = sh_xmalloc((size_t)total * sizeof *f->perms); f->npin = sh_xmalloc((size_t)total * sizeof *f->npin);
     for (int T = 0; T < total; T++) {
         if (np[T] < 0) continue;
         long double dens = 0, exact = 0;
@@ -130,13 +131,13 @@ static const uint8_t *rule_digest(const sh_model *m, int ri)
     static uint8_t (*dig)[32];
     static const sh_model *of;
     if (of != m) {
-        dig = realloc(dig, (size_t)m->nrule * sizeof *dig);
+        dig = sh_xrealloc(dig, (size_t)m->nrule * sizeof *dig);
         for (int i = 0; i < m->nrule; i++) {
             const sh_rule *r = &m->rule[i];
             size_t n = 0, cap = 64;
             for (int c = 0; c < r->nclass; c++) cap += 16 + (size_t)r->cls[c].n * 2;
             for (int q = 0; q < r->nreq; q++) cap += 8 + sizeof r->req[q].text;
-            uint8_t *b = malloc(cap);
+            uint8_t *b = sh_xmalloc(cap);
             for (int c = 0; c < r->nclass; c++) {
                 uint32_t h[2] = { 0xC1A55, (uint32_t)r->cls[c].n };
                 memcpy(b + n, h, 8); n += 8;
@@ -156,6 +157,8 @@ static const uint8_t *rule_digest(const sh_model *m, int ri)
     return dig[ri];
 }
 
+static int usable_switches_fast(const sh_model *m, uint32_t rule, const uint8_t *k, const sh_order *o, int *use);
+
 static void unit_id_for(const sh_model *m, const sh_unit *u, const sh_plan *plan, uint8_t out[16])
 {
     /* everything that defines the candidates and what is checked on them; no weights */
@@ -163,8 +166,8 @@ static void unit_id_for(const sh_model *m, const sh_unit *u, const sh_plan *plan
     const sh_order *o = &m->orders[r->orders].o[u->oidx];
     const sh_schemes *ss = &m->schemes[r->schemes];
     size_t cap = 4096, n = 0;
-    uint8_t *b = malloc(cap);
-#define PUT(ptr, len) do { size_t l_ = (len); while (n + l_ + 8 > cap) b = realloc(b, cap *= 2); memcpy(b + n, ptr, l_); n += l_; } while (0)
+    uint8_t *b = sh_xmalloc(cap);
+#define PUT(ptr, len) do { size_t l_ = (len); while (n + l_ + 8 > cap) b = sh_xrealloc(b, cap *= 2); memcpy(b + n, ptr, l_); n += l_; } while (0)
 #define PUT32(v) do { uint32_t v_ = (uint32_t)(v); PUT(&v_, 4); } while (0)
     PUT("seedhunt-unit-2", 15);
     PUT32(ss->s[u->sch].scheme); PUT32(r->words);
@@ -203,7 +206,7 @@ static void unit_id_for(const sh_model *m, const sh_unit *u, const sh_plan *plan
             if (pt->slot[q].kind == SH_SLOT_SET && pt->slot[q].w) PUT(pt->slot[q].w, (size_t)pt->slot[q].n * 2);
         }
     } else if (u->okind == SH_ORD_FREE) {
-        int use[SH_MAXPIN], g = usable_switches(r, u->k, o, use);
+        int use[SH_MAXPIN], g = usable_switches_fast(m, u->rule, u->k, o, use);
         for (int q = 0; q < g; q++) {
             int s = use[q];
             PUT32(0x5117C4); PUT(o->sw[s].word, sizeof o->sw[s].word[0] * (size_t)o->sw[s].n); PUT(o->sw[s].pos, (size_t)o->sw[s].n);
@@ -219,7 +222,7 @@ static void unit_id_for(const sh_model *m, const sh_unit *u, const sh_plan *plan
         for (int c = 0; c < o->nchain; c++) { PUT32(0xC4A1); PUT(o->chain[c].w, (size_t)o->chain[c].n * 2); }
     }
     uint8_t h[32];
-    sh_sha256(b, n, h);
+    sh_sha256_quick(b, n, h);
     memcpy(out, h, 16);
     free(b);
 }
@@ -265,6 +268,21 @@ typedef struct {
 
 static rctx *g_rc; static int g_nrc; static const sh_model *g_rcm; static sh_costs g_rcc;
 
+/* usable_switches for a rule of the plan in use, by the pick line of each word (rctx.wcls) instead of a walk over every word of
+ * every line: the same switches in the same order (a word is in one pick line).  Another model, or none built: the plain walk. */
+static int usable_switches_fast(const sh_model *m, uint32_t rule, const uint8_t *k, const sh_order *o, int *use)
+{
+    if (g_rcm != m || !g_rc) return usable_switches(&m->rule[rule], k, o, use);
+    const rctx *x = &g_rc[rule];
+    int n = 0;
+    for (int s = 0; s < o->nsw; s++) {
+        bool ok = true;
+        for (int i = 0; i < o->sw[s].n && ok; i++) { int c = x->wcls[o->sw[s].word[i]]; ok = o->sw[s].pos[i] < x->N && c >= 0 && k[c] == x->r->cls[c].n && x->r->cls[c].rep == 1; }
+        if (ok) use[n++] = s;
+    }
+    return n;
+}
+
 static double frame_secs(const rctx *x, const frames *f, int fi, int si)
 {
     return (double)(f->perms[fi] * x->te[si] / g_rcc.threads + f->exact[fi] * x->vf[si] / x->rate[si]);
@@ -300,13 +318,21 @@ static void frames_rank(const rctx *x, frames *f)
     }
     f->any = -1;
     f->suf2 = NULL;
+    {
+        uint32_t top = 0;
+        for (int i = 0; i < f->n; i++) if (f->mask[i] > top) top = f->mask[i];
+        f->nat = top + 1;
+        f->at = sh_xmalloc((size_t)f->nat * sizeof *f->at);
+        for (uint32_t q = 0; q < f->nat; q++) f->at[q] = -1;
+        for (int i = f->n - 1; i >= 0; i--) f->at[f->mask[i]] = i;       /* the first one with the mask, as a search from the start finds it */
+    }
     if (!f->anyorder) return;
     long double all = fact_l(x->N);
     for (int k = 0; k <= SH_MAXW + 1; k++) {
         f->ege[k] = 0;
         for (int i = 0; i < f->n; i++) if (f->npin[i] >= k) f->ege[k] += (double)(f->exact[i] / all);
     }
-    f->suf2 = malloc((size_t)(f->n + 1) * sizeof *f->suf2);
+    f->suf2 = sh_xmalloc((size_t)(f->n + 1) * sizeof *f->suf2);
     f->suf2[f->n] = 0;
     for (int i = f->n - 1; i >= 0; i--) {
         double b = 0;
@@ -317,21 +343,22 @@ static void frames_rank(const rctx *x, frames *f)
     }
 }
 
-/* the time of one Electrum 1.x stretching (100000 rounds of SHA-256) on one thread, measured once */
-static double g_e1t;                                       /* the measured time, also in the key of the plan */
-static double electrum1_secs(void)
+/* The time of one Electrum 1.x stretching (100000 rounds of SHA-256) on one thread: the shortest of those that fit in a
+ * quarter of a second.  The tuning measures it and keeps it (sh_costs.t_electrum1).  It was once measured at every start:
+ * a few milliseconds more or less, and every start had another plan, with other numbers for its units. */
+double sh_electrum1_measure(void)
 {
-    double t = g_e1t;
-    if (t > 0) return t;
     sh_phrase ph = { .n = 12 };
     uint8_t out[32];
-    struct timespec a, b;
-    clock_gettime(CLOCK_MONOTONIC, &a);
-    for (int i = 0; i < 3; i++) { ph.w[0] = (uint16_t)i; sh_electrum1_secexp(&ph, out); }
-    clock_gettime(CLOCK_MONOTONIC, &b);
-    t = ((double)(b.tv_sec - a.tv_sec) + 1e-9 * (double)(b.tv_nsec - a.tv_nsec)) / 3;
-    if (!(t > 1e-4)) t = 1e-4;
-    return g_e1t = t;
+    double best = 0, t0 = sh_now();
+    for (int i = 0; i < 3 || (i < 1000 && sh_now() - t0 < 0.25); i++) {
+        double a = sh_now();
+        ph.w[0] = (uint16_t)i;
+        sh_electrum1_secexp(&ph, out);
+        double t = sh_now() - a;
+        if (!(best > 0) || t < best) best = t;
+    }
+    return best > 1e-4 ? best : 1e-4;
 }
 
 /* Entries of a block that a scheme hashes alike - a text in two Unicode forms; for Electrum also in two cases - are one
@@ -340,9 +367,9 @@ static double electrum1_secs(void)
  * are lists too long to compare. */
 static void merge_alike(const sh_passes *ps, int scheme, double *w)
 {
-    uint8_t (*h)[32] = ps->n <= 2000 ? malloc((size_t)ps->n * sizeof *h) : NULL, form[SH_PASS_BYTES];
+    uint8_t (*h)[32] = ps->n <= 2000 ? sh_xmalloc((size_t)ps->n * sizeof *h) : NULL, form[SH_PASS_BYTES];
     if (!h) return;
-    bool *seen = calloc((size_t)ps->n, sizeof *seen);
+    bool *seen = sh_xcalloc((size_t)ps->n, sizeof *seen);
     for (int i = 0; i < ps->n; i++) {
         if (ps->p[i].len < 0 || ps->p[i].gen) seen[i] = true;
         else sh_sha256(form, sh_pass_hashed(scheme, (const uint8_t *)ps->p[i].text, (size_t)ps->p[i].len, form), h[i]);
@@ -365,7 +392,7 @@ static void merge_alike(const sh_passes *ps, int scheme, double *w)
 static void rctx_build(const sh_model *m, const sh_costs *c)
 {
     g_rcm = m; g_rcc = *c;
-    g_rc = calloc((size_t)m->nrule, sizeof *g_rc); g_nrc = m->nrule;
+    g_rc = sh_xcalloc((size_t)m->nrule, sizeof *g_rc); g_nrc = m->nrule;
     for (int ri = 0; ri < m->nrule; ri++) {
         rctx *x = &g_rc[ri];
         const sh_rule *r = x->r = &m->rule[ri];
@@ -376,7 +403,7 @@ static void rctx_build(const sh_model *m, const sh_costs *c)
         memset(x->wcls, -1, sizeof x->wcls);
         for (int k = 0; k < r->nclass; k++) for (int i = 0; i < r->cls[k].n; i++) x->wcls[r->cls[k].w[i]] = (int8_t)(r->cls[k].any ? -1 : k);
         double wp = 0, ws = 0;
-        x->pp = calloc((size_t)ps->n, sizeof *x->pp); x->ppe = calloc((size_t)ps->n, sizeof *x->ppe);
+        x->pp = sh_xcalloc((size_t)ps->n, sizeof *x->pp); x->ppe = sh_xcalloc((size_t)ps->n, sizeof *x->ppe);
         for (int i = 0; i < ps->n; i++) wp += ps->p[i].w;
         for (int i = 0; i < ss->n; i++) ws += ss->s[i].w;
         bool cs = N % 3 == 0 && N >= 3, csr = N % 3 == 0 && N >= 12;     /* the checksum exists; `raw` takes it into account */
@@ -399,14 +426,14 @@ static void rctx_build(const sh_model *m, const sh_costs *c)
             x->pf[i] = 1;
             if (scheme == SH_BRAIN || scheme == SH_ELECTRUM1) {     /* on the processor alone (the card does not bound it); no passphrase */
                 x->rate[i] = scheme == SH_BRAIN ? c->threads / ((1.5 + 0.02 * (ss->s[i].rounds - 1)) * c->t_key)
-                                                : c->threads / (electrum1_secs() + keys * 2 * c->t_key);
+                                                : c->threads / ((c->t_electrum1 > 0 ? c->t_electrum1 : SH_ELECTRUM1_SECS) + keys * 2 * c->t_key);
                 x->pf[i] = x->ppmax > 0 ? 1 / x->ppmax : 1;
                 if (x->none < 0) x->ps[i] = 0;              /* a rule whose passphrase is never empty has none of these */
             }
         }
         for (int k = 0; k < r->nclass; k++) {
             int hi = r->cls[k].hi;
-            x->W[k] = malloc((size_t)(hi + 1) * sizeof(long double)); x->A[k] = malloc((size_t)(hi + 1) * sizeof(long double)); x->B[k] = malloc((size_t)(hi + 1) * sizeof(long double));
+            x->W[k] = sh_xmalloc((size_t)(hi + 1) * sizeof(long double)); x->A[k] = sh_xmalloc((size_t)(hi + 1) * sizeof(long double)); x->B[k] = sh_xmalloc((size_t)(hi + 1) * sizeof(long double));
             /* A, the probability of one set (relative), also carries rep!^j: a repeated word makes rep! orders of the positions one
              * phrase, so a set costs rep!^j times less than its orders count; the density of a unit is A * share / frame cost */
             for (int j = 0; j <= hi; j++) {
@@ -425,7 +452,7 @@ static void rctx_build(const sh_model *m, const sh_costs *c)
             const sh_order *o = &os->o[oi];
             frames *f = &x->single[oi];
             if (o->kind == SH_ORD_SKIP) continue;
-            if (o->kind == SH_ORD_FREE) { x->ftab[oi] = calloc((size_t)1 << o->nsw, sizeof(frames *)); continue; }
+            if (o->kind == SH_ORD_FREE) { x->ftab[oi] = sh_xcalloc((size_t)1 << o->nsw, sizeof(frames *)); continue; }
             if (o->kind == SH_ORD_FOLLOW || o->kind == SH_ORD_TOGETHER) {
                 int16_t of[2048];
                 memset(of, -1, sizeof of);
@@ -436,13 +463,13 @@ static void rctx_build(const sh_model *m, const sh_costs *c)
                     for (int i = 1; i < r->cls[k].n && same; i++) same = of[r->cls[k].w[i]] == first;
                     x->fl_cls[oi][k] = (int8_t)(same ? first : -2);
                 }
-                x->fl_word[oi] = malloc(2048);
+                x->fl_word[oi] = sh_xmalloc(2048);
                 for (int i = 0; i < 2048; i++) x->fl_word[oi][i] = (int8_t)of[i];
                 continue;
             }
             f->n = 1;
-            f->mask = calloc(1, sizeof *f->mask); f->q = malloc(sizeof *f->q); f->best = malloc(sizeof *f->best);
-            f->exact = malloc(sizeof *f->exact); f->perms = malloc(sizeof *f->perms); f->npin = calloc(1, sizeof *f->npin);
+            f->mask = sh_xcalloc(1, sizeof *f->mask); f->q = sh_xmalloc(sizeof *f->q); f->best = sh_xmalloc(sizeof *f->best);
+            f->exact = sh_xmalloc(sizeof *f->exact); f->perms = sh_xmalloc(sizeof *f->perms); f->npin = sh_xcalloc(1, sizeof *f->npin);
             f->q[0] = 1;
             if (o->kind == SH_ORD_SEQ) {
                 f->perms[0] = (o->rot ? N : 1) * (o->rev ? 2 : 1);
@@ -500,14 +527,14 @@ static const frames *frames_of(rctx *x, int oi, const uint8_t *k)
         uint8_t m[SH_MAXCHAIN];
         follow_counts(x, oi, k, m);
         for (int i = 0; i < x->nfc[oi]; i++) if (!memcmp(x->fc[oi][i].m, m, SH_MAXCHAIN)) return &x->fc[oi][i].f;
-        x->fc[oi] = realloc(x->fc[oi], (size_t)(x->nfc[oi] + 1) * sizeof *x->fc[oi]);
+        x->fc[oi] = sh_xrealloc(x->fc[oi], (size_t)(x->nfc[oi] + 1) * sizeof *x->fc[oi]);
         struct fcent *e = &x->fc[oi][x->nfc[oi]++];
         memcpy(e->m, m, SH_MAXCHAIN);
         frames *f = &e->f;
         memset(f, 0, sizeof *f);                             /* in particular: not an any-order frame */
         f->n = 1;
-        f->mask = calloc(1, sizeof *f->mask); f->q = malloc(sizeof *f->q); f->best = malloc(sizeof *f->best);
-        f->exact = malloc(sizeof *f->exact); f->perms = malloc(sizeof *f->perms); f->npin = calloc(1, sizeof *f->npin);
+        f->mask = sh_xcalloc(1, sizeof *f->mask); f->q = sh_xmalloc(sizeof *f->q); f->best = sh_xmalloc(sizeof *f->best);
+        f->exact = sh_xmalloc(sizeof *f->exact); f->perms = sh_xmalloc(sizeof *f->perms); f->npin = sh_xcalloc(1, sizeof *f->npin);
         f->q[0] = 1;
         f->perms[0] = (long double)follow_orders(o->kind, x->N, m);
         f->exact[0] = f->perms[0];
@@ -524,7 +551,7 @@ static const frames *frames_of(rctx *x, int oi, const uint8_t *k)
     }
     frames *f = x->ftab[oi][usable];
     if (!f) {
-        f = x->ftab[oi][usable] = calloc(1, sizeof *f);
+        f = x->ftab[oi][usable] = sh_xcalloc(1, sizeof *f);
         free_frames(x->N, o, use, g, f);
         f->anyorder = true;                                 /* only here the number of pins says how many orders are left */
         frames_rank(x, f);
@@ -585,7 +612,7 @@ static void require_share(rctx *x, int ri, const uint8_t *k, double *fv, double 
     if (!r->nreq) return;
     if (x->rq_n * 2 + 2 > x->rq_cap) {
         size_t cap = x->rq_cap ? x->rq_cap * 2 : 1024;
-        struct rqent *t = calloc(cap, sizeof *t);
+        struct rqent *t = sh_xcalloc(cap, sizeof *t);
         for (size_t i = 0; i < x->rq_cap; i++) if (x->rq[i].used) {
             uint8_t h[32]; sh_sha256(x->rq[i].k, SH_MAXCLASS, h);
             size_t j; memcpy(&j, h, sizeof j); j &= cap - 1;
@@ -749,12 +776,12 @@ static void shell_visit(bctx *b, long double w, long double a, long double sets)
                     sh_units *us = b->us;
                     if (us->n >= b->cap) { b->overflow = true; return; }
                     if (shell < 0) {
-                        if (us->nshell == b->salloc) us->shell = realloc(us->shell, (b->salloc = b->salloc ? 2 * b->salloc : 4096) * sizeof *us->shell);
+                        if (us->nshell == b->salloc) us->shell = sh_xrealloc(us->shell, (b->salloc = b->salloc ? 2 * b->salloc : 4096) * sizeof *us->shell);
                         us->shell[us->nshell].rule = (uint32_t)b->ri; memcpy(us->shell[us->nshell].k, b->k, SH_MAXCLASS);
                         us->shell[us->nshell].freq = (float)fv; us->shell[us->nshell].freq_set = (float)fe;
                         shell = (long)us->nshell++;
                     }
-                    if (us->n == b->alloc) us->u = realloc(us->u, (b->alloc = b->alloc ? 2 * b->alloc : 4096) * sizeof *us->u);
+                    if (us->n == b->alloc) us->u = sh_xrealloc(us->u, (b->alloc = b->alloc ? 2 * b->alloc : 4096) * sizeof *us->u);
                     sh_cunit *u = &us->u[us->n++];
                     u->shell = (uint32_t)shell; u->mask = f->mask[fi]; u->prob = (float)prob; u->secs = (float)((double)sets * csp / R + 1e-9);
                     u->oidx = (uint8_t)oi; u->pass = (uint16_t)pi; u->sch = (uint8_t)si;
@@ -829,13 +856,13 @@ static void patterns_visit(bctx *b)
                 sh_units *us = b->us;
                 if (us->n >= b->cap) { b->overflow = true; return; }
                 if (shell < 0) {
-                    if (us->nshell == b->salloc) us->shell = realloc(us->shell, (b->salloc = b->salloc ? 2 * b->salloc : 4096) * sizeof *us->shell);
+                    if (us->nshell == b->salloc) us->shell = sh_xrealloc(us->shell, (b->salloc = b->salloc ? 2 * b->salloc : 4096) * sizeof *us->shell);
                     us->shell[us->nshell].rule = (uint32_t)b->ri; memset(us->shell[us->nshell].k, 0, SH_MAXCLASS);
                     us->shell[us->nshell].k[0] = (uint8_t)i; us->shell[us->nshell].k[1] = (uint8_t)(i >> 8); us->shell[us->nshell].k[2] = (uint8_t)(i >> 16);
                     us->shell[us->nshell].freq = (float)fv; us->shell[us->nshell].freq_set = (float)fe;
                     shell = (long)us->nshell++;
                 }
-                if (us->n == b->alloc) us->u = realloc(us->u, (b->alloc = b->alloc ? 2 * b->alloc : 4096) * sizeof *us->u);
+                if (us->n == b->alloc) us->u = sh_xrealloc(us->u, (b->alloc = b->alloc ? 2 * b->alloc : 4096) * sizeof *us->u);
                 sh_cunit *u = &us->u[us->n++];
                 u->shell = (uint32_t)shell; u->mask = 0; u->prob = (float)prob; u->secs = (float)csp; u->oidx = 0; u->pass = (uint16_t)pi; u->sch = (uint8_t)si;
                 b->secs += csp;
@@ -873,17 +900,13 @@ bool sh_units_build(sh_units *us, const sh_model *m, const sh_costs *c, double m
     memset(us, 0, sizeof *us);
     targets_digests(m);                                    /* the caches of unit_id, filled here, single-threaded: workers and the */
     if (m->nrule) rule_digest(m, 0);                       /* counting threads of a run only read them */
-    us->rule_searchable = calloc((size_t)m->nrule, sizeof *us->rule_searchable);
+    us->rule_searchable = sh_xcalloc((size_t)m->nrule, sizeof *us->rule_searchable);
     rctx_build(m, c);
     bctx b = { .us = us, .minprob = minprob, .cap = cap };
     b.mode = 0; build_pass(&b, m);
     for (int ri = 0; ri < m->nrule; ri++) {
         rctx *x = &g_rc[ri];
         if (!(x->wsum > 0)) { snprintf(err, errcap, "rule %s: no admissible set of words", x->r->name); return false; }
-        double sp = 0, ss = 0;
-        for (int i = 0; i < m->passes[x->r->passes].n; i++) sp += x->pp[i];
-        for (int i = 0; i < m->schemes[x->r->schemes].n; i++) if (x->vf[i] > 0) ss += x->ps[i];
-        (void)sp; (void)ss;
     }
     b.mode = 1; build_pass(&b, m);
     if (b.no_order) { snprintf(err, errcap, "a rule has sets of words to which no order option applies: add a `free` line to its orders"); return false; }
@@ -926,7 +949,7 @@ bool sh_units_build(sh_units *us, const sh_model *m, const sh_costs *c, double m
         uint8_t key[32 + 8 * 8 + 64 + 32];
         size_t n = 0;
         memcpy(key + n, m->source, 32); n += 32;
-        const double cf[8] = { c->rate, c->t_enum, c->t_enum_electrum, c->t_seed, c->t_key, c->horizon, (double)c->threads, g_e1t };   /* field by field: no padding */
+        const double cf[8] = { c->rate, c->t_enum, c->t_enum_electrum, c->t_seed, c->t_key, c->horizon, (double)c->threads, c->t_electrum1 };   /* field by field: no padding */
         memcpy(key + n, cf, sizeof cf); n += sizeof cf;
         memcpy(key + n, &minprob, sizeof minprob); n += sizeof minprob;
         uint64_t capv = (uint64_t)cap, nn = (uint64_t)us->n;
@@ -959,9 +982,8 @@ void sh_unit_get(const sh_model *m, const sh_units *us, size_t i, sh_unit *u)
         return;
     }
     const frames *f = frames_of(x, cu->oidx, sh->k);
-    int fi = 0;
-    while (fi < f->n && f->mask[fi] != cu->mask) fi++;
-    if (fi == f->n) { fprintf(stderr, "internal error: a unit of the plan has no frame\n"); exit(1); }
+    int fi = cu->mask < f->nat ? f->at[cu->mask] : -1;
+    if (fi < 0) { fprintf(stderr, "internal error: a unit of the plan has no frame\n"); exit(1); }
     long double sets = 1;
     sh_u128 nsets = 1, pu;
     for (int k = 0; k < r->nclass; k++) { sets *= sh_binom(r->cls[k].n, sh->k[k]); nsets *= binom_u(r->cls[k].n, sh->k[k]); }
@@ -986,7 +1008,7 @@ size_t sh_where(const sh_model *m, const sh_units *us, const sh_phrase *p, const
                 sh_where_rule *rules)
 {
     typedef struct { bool shell, ord[SH_MAXORD], sch[SH_MAXSCH]; uint8_t k[SH_MAXCLASS]; uint32_t mask[SH_MAXORD]; int pass_plain, pass_el; } wr;
-    wr *w = calloc((size_t)m->nrule, sizeof *w);
+    wr *w = sh_xcalloc((size_t)m->nrule, sizeof *w);
     int N = p->n;
     char text[SH_MAXTEXT + 1];
     size_t tl = sh_phrase_text(p, text);

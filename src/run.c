@@ -140,7 +140,7 @@ static void note(run *r, FILE *to, const char *fmt, ...)
     if (!r->live) { fputs(text, to); fflush(to); return; }
     pthread_mutex_lock(&r->nmu);
     size_t l = strlen(text);
-    r->notes = realloc(r->notes, r->notes_n + l + 1);
+    r->notes = sh_xrealloc(r->notes, r->notes_n + l + 1);
     memcpy(r->notes + r->notes_n, text, l + 1);
     r->notes_n += l;
     const char *p = text;                                   /* its first line that says something, for the report */
@@ -173,8 +173,7 @@ static chunk *chunk_get(run *r)
     chunk *c = r->freelist;
     if (c) r->freelist = c->next;
     pthread_mutex_unlock(&r->qmu);
-    if (!c) c = malloc(sizeof *c);
-    if (!c) { fprintf(stderr, "out of memory\n"); exit(1); }
+    if (!c) c = sh_xmalloc(sizeof *c);
     c->n = 0; c->next = NULL; c->plan = NULL; c->canary = false;
     return c;
 }
@@ -289,11 +288,12 @@ static void report_hit(run *r, const chunk *c, int item, const sh_hit *hit)
                  "path        %s (%s)\nprivate key %s\n            in hexadecimal: %s\n"
                  "===============================================\n",
                  addr, sh_scheme_name[scheme], text, shown, passlen, passlen ? hex : "(empty)", path, formname[hit->form], wif, khex);
-        FILE *f = fopen(r->o->found_path, "ab");            /* the file first: it does not depend on the screen */
+        FILE *f = r->o->found_path ? fopen(r->o->found_path, "ab") : NULL;      /* the file first: it does not depend on the screen */
         bool kept = f && fputs(block, f) >= 0 && fflush(f) == 0;
         if (f && fclose(f)) kept = false;
         note(r, stdout, "%s", block);
         if (kept) note(r, stdout, "written to %s - keep it private, never commit it.\n", r->o->found_path);
+        else if (!r->o->found_path) note(r, stderr, "!! written to no file (none was named): copy the lines above now, and keep them private.\n");
         else note(r, stderr, "!! NOT written to %s, which cannot be written: copy the lines above now, and keep them private.\n", r->o->found_path);
         atomic_store(&r->found, true);
     }
@@ -449,7 +449,7 @@ static void done_add(run *r, uint64_t v)
 {
     if (2 * (r->done_n + 1) > r->done_cap) {
         size_t cap = r->done_cap ? 2 * r->done_cap : 1 << 16;
-        uint64_t *t = calloc(cap, sizeof *t);
+        uint64_t *t = sh_xcalloc(cap, sizeof *t);
         for (size_t i = 0; i < r->done_cap; i++)
             if (r->done[i]) { size_t h = (size_t)(r->done[i] * 0x9e3779b97f4a7c15ULL) & (cap - 1); while (t[h]) h = (h + 1) & (cap - 1); t[h] = r->done[i]; }
         free(r->done);
@@ -514,7 +514,7 @@ static void *coverage_slice(void *arg)
         if (at > 0 && u.ncand > 0) {
             double f = (double)at / (double)u.ncand;
             if (f > 1) f = 1;
-            c->pt = realloc(c->pt, (c->npt + 1) * sizeof *c->pt); c->pt[c->npt].i = i; c->pt[c->npt++].f = f;
+            c->pt = sh_xrealloc(c->pt, (c->npt + 1) * sizeof *c->pt); c->pt[c->npt].i = i; c->pt[c->npt++].f = f;
             c->before += f * us->u[i].prob;
         }
     }
@@ -534,7 +534,7 @@ static void coverage(run *r)
     cov_part *pt = NULL; size_t npt = 0;
     double plan = 0, before = 0;
     if (expand) {
-        mine = calloc(us->n / 8 + 1, 1); full = calloc(us->n / 8 + 1, 1);
+        mine = sh_xcalloc(us->n / 8 + 1, 1); full = sh_xcalloc(us->n / 8 + 1, 1);
         int nt = r->o->threads < 1 ? 1 : r->o->threads > 64 ? 64 : r->o->threads;
         if ((size_t)nt * 65536 > us->n) nt = (int)(us->n / 65536) + 1;
         cov_slice sl[64];
@@ -553,7 +553,7 @@ static void coverage(run *r)
         for (int t = 0; t < nt; t++) {                       /* in the order of the units: the partial ones stay sorted */
             quit = quit || sl[t].quit;
             plan += sl[t].plan; before += sl[t].before;
-            if (sl[t].npt) { pt = realloc(pt, (npt + sl[t].npt) * sizeof *pt); memcpy(pt + npt, sl[t].pt, sl[t].npt * sizeof *pt); npt += sl[t].npt; }
+            if (sl[t].npt) { pt = sh_xrealloc(pt, (npt + sl[t].npt) * sizeof *pt); memcpy(pt + npt, sl[t].pt, sl[t].npt * sizeof *pt); npt += sl[t].npt; }
             free(sl[t].pt);
         }
         if (quit) goto out;
@@ -601,7 +601,7 @@ static bool next_block(run *r, worker *w, size_t *ui, sh_u128 *start, uint64_t *
         }
         const sh_unit *u = &r->cur;
         if (r->cur_pos >= u->ncand) {                       /* all its blocks are handed out */
-            if (r->fin_n == r->fin_cap) r->fin = realloc(r->fin, (r->fin_cap = r->fin_cap ? 2 * r->fin_cap : 1024) * sizeof *r->fin);
+            if (r->fin_n == r->fin_cap) r->fin = sh_xrealloc(r->fin, (r->fin_cap = r->fin_cap ? 2 * r->fin_cap : 1024) * sizeof *r->fin);
             memcpy(r->fin[r->fin_n++], u->id, 16);
             r->pcov += u->prob * (1 - r->cur_f0); r->secs_worked += u->secs * (1 - r->cur_f0);
             r->cur_ui++; r->cur_loaded = false;
@@ -721,9 +721,9 @@ static void *gpu_main(void *arg)
     run *r = ((gpu_arg *)arg)->r;
     sh_gpu *g = ((gpu_arg *)arg)->g;
     size_t batch = sh_gpu_batch(g);
-    sh_pbkdf2_prep *in = malloc(batch * sizeof *in);
-    uint64_t (*out)[8] = malloc(batch * 64);
-    chunk **cs = malloc((batch + 1) * sizeof *cs);
+    sh_pbkdf2_prep *in = sh_xmalloc(batch * sizeof *in);
+    uint64_t (*out)[8] = sh_xmalloc(batch * 64);
+    chunk **cs = sh_xmalloc((batch + 1) * sizeof *cs);
     for (;;) {
         size_t nc = 0, items = 0;
         double idle0 = sh_now();                               /* from here to the start of the computation the device waits */
@@ -780,12 +780,38 @@ static void hex16(const uint8_t *id, char *out) { for (int i = 0; i < 16; i++) s
 
 /* The next line, without its newline: 1; the end of the file: 0; no line ends within a megabyte, so what follows is no
  * journal: -1.  *bad: the line is too long, has a NUL in it, or no newline after it. */
-static int journal_line(FILE *f, char *line, size_t cap, bool *bad)
+/* The journal is read through a buffer of its own: getc takes the lock of the file for every character, and the journal of a
+ * long search has millions of lines.  end: the end of the file was reached (what feof said). */
+typedef struct { FILE *f; size_t n, i; bool end; char buf[1 << 16]; } jfile;
+static int jf_getc(jfile *j)
+{
+    if (j->i == j->n) {
+        if (j->end) return EOF;
+        j->n = fread(j->buf, 1, sizeof j->buf, j->f); j->i = 0;
+        if (!j->n) { j->end = true; return EOF; }
+    }
+    return (unsigned char)j->buf[j->i++];
+}
+
+/* the id of a line "D <32 hexadecimal digits>..." as journal_save writes it; false: not of that shape, to be read the long way */
+static bool journal_id_fast(const char *line, uint8_t id[16])
+{
+    if (line[1] != ' ') return false;
+    for (int i = 0; i < 32; i++) {
+        const int c = (unsigned char)line[2 + i];
+        const int v = c >= '0' && c <= '9' ? c - '0' : c >= 'a' && c <= 'f' ? c - 'a' + 10 : c >= 'A' && c <= 'F' ? c - 'A' + 10 : -1;
+        if (v < 0) return false;                            /* the end of the line included */
+        if (i & 1) id[i >> 1] |= (uint8_t)v; else id[i >> 1] = (uint8_t)(v << 4);
+    }
+    return true;
+}
+
+static int journal_line(jfile *f, char *line, size_t cap, bool *bad)
 {
     size_t n = 0, seen = 0;
     int ch;
     *bad = false;
-    while ((ch = getc(f)) != EOF && ch != '\n') {
+    while ((ch = jf_getc(f)) != EOF && ch != '\n') {
         if (!ch || n + 1 >= cap) *bad = true; else line[n++] = (char)ch;
         if (++seen >> 20) return -1;
     }
@@ -798,16 +824,20 @@ static void journal_load(run *r, const char *path)
 {
     FILE *f = fopen(path, "rb");
     if (!f) return;
+    jfile *jf = sh_xcalloc(1, sizeof *jf);
+    jf->f = f;
     char line[256];
     double tt = 0, tn = 0, tc = 0;
     bool tot = false, bad;
     size_t nbad = 0;
     r->cut = false;
     int got;
-    while ((got = journal_line(f, line, sizeof line, &bad)) > 0) {
+    while ((got = journal_line(jf, line, sizeof line, &bad)) > 0) {
         char hex[40], num[64] = "";
-        if (bad) { nbad++; r->cut = feof(f); continue; }
+        if (bad) { nbad++; r->cut = jf->end; continue; }
         char what = line[0];
+        uint8_t fid[16];
+        if (what == 'D' && journal_id_fast(line, fid)) { r->p_dirty = true; done_add(r, id64(fid)); continue; }   /* nearly every line */
         if (what == 'T') { double a, b, c; if (sscanf(line + 1, " %lf %lf %lf", &a, &b, &c) == 3) { tt = a; tn = b; tc = c; tot = true; } continue; }   /* the last one counts */
         if (what == 'P') {                                   /* P <key> <covered> <plan> <work to half> <to 95%> <to the end> */
             char kh[80];
@@ -829,11 +859,12 @@ static void journal_load(run *r, const char *path)
             for (const char *q = num; *q >= '0' && *q <= '9'; q++) v = v * 10 + (sh_u128)(*q - '0');
             size_t i = 0;
             while (i < r->at_n && memcmp(r->at[i].id, id, 16)) i++;
-            if (i == r->at_n) { r->at = realloc(r->at, (r->at_n + 1) * sizeof *r->at); memcpy(r->at[r->at_n++].id, id, 16); r->at[i].at = 0; }
+            if (i == r->at_n) { r->at = sh_xrealloc(r->at, (r->at_n + 1) * sizeof *r->at); memcpy(r->at[r->at_n++].id, id, 16); r->at[i].at = 0; }
             if (v > r->at[i].at) r->at[i].at = v;
         }
     }
     fclose(f);
+    free(jf);
     if (got < 0) nbad++;
     size_t k = 0;                                           /* a unit finished after it was left half-way is finished */
     for (size_t i = 0; i < r->at_n; i++) if (!done_has(r, id64(r->at[i].id))) r->at[k++] = r->at[i];
@@ -1066,7 +1097,7 @@ static void draw(run *r, double t, const char *state)
 
 int sh_run(const sh_run_opts *o)
 {
-    run *r = calloc(1, sizeof *r);
+    run *r = sh_xcalloc(1, sizeof *r);
     r->o = o; r->m = o->m; r->us = o->us;
     r->nu = o->last_unit < o->us->n ? o->last_unit : o->us->n;
     r->cur_ui = o->first_unit;
@@ -1106,7 +1137,7 @@ int sh_run(const sh_run_opts *o)
         r->cov_cached = true;
         atomic_store(&r->cov_ready, true);
     } else {
-        if (r->done_cap) { r->snap = malloc(r->done_cap * sizeof *r->snap); memcpy(r->snap, r->done, r->done_cap * sizeof *r->snap); r->snap_cap = r->done_cap; }
+        if (r->done_cap) { r->snap = sh_xmalloc(r->done_cap * sizeof *r->snap); memcpy(r->snap, r->done, r->done_cap * sizeof *r->snap); r->snap_cap = r->done_cap; }
         if (r->snap_cap || r->at_n || o->shard_n) r->cov_th_on = pthread_create(&r->cov_th, NULL, coverage_main, r) == 0;
         if (!r->cov_th_on) coverage(r);                     /* nothing to look up (or no thread): a quick sum */
     }
@@ -1117,7 +1148,7 @@ int sh_run(const sh_run_opts *o)
 #endif
     r->t0 = sh_now();
     r->nworkers = o->threads;
-    r->w = calloc((size_t)r->nworkers, sizeof *r->w);
+    r->w = sh_xcalloc((size_t)r->nworkers, sizeof *r->w);
     static gpu_arg ga[8];
     for (int i = 0; i < o->ngpu; i++) { ga[i].r = r; ga[i].g = o->gpu[i]; ga[i].first = i == 0; r->gpu_items += sh_gpu_batch(o->gpu[i]); pthread_create(&r->gth[i], NULL, gpu_main, &ga[i]); }
     r->paused = true;                                       /* nothing is handed out until the first canary has passed */
@@ -1300,7 +1331,7 @@ void sh_journal_name(const sh_model *m, char *out, size_t n)
 /* ---------- where a search stands, from its journal ---------- */
 bool sh_run_status(const sh_run_opts *o, sh_status *st)
 {
-    run *r = calloc(1, sizeof *r);
+    run *r = sh_xcalloc(1, sizeof *r);
     sh_run_opts quiet = *o;
     quiet.quiet = true;
     r->o = &quiet; r->m = o->m; r->us = o->us;
@@ -1308,14 +1339,21 @@ bool sh_run_status(const sh_run_opts *o, sh_status *st)
     if (o->state_path) journal_load(r, o->state_path);
     st->journal_done = r->done_n; st->journal_partial = r->at_n;
     st->totals = r->totals; st->spent = r->t_before; st->tried = r->n_before;
-    st->rule_prob = calloc((size_t)o->m->nrule, sizeof *st->rule_prob); st->rule_done = calloc((size_t)o->m->nrule, sizeof *st->rule_done);
+    st->rule_prob = sh_xcalloc((size_t)o->m->nrule, sizeof *st->rule_prob); st->rule_done = sh_xcalloc((size_t)o->m->nrule, sizeof *st->rule_done);
+    /* the share done of every unit, kept for the second sum: a unit is expanded (two hashes) once.  -1: a unit of another part */
+    float *fd = sh_xmalloc((o->us->n + 1) * sizeof *fd);
+    double *pd = NULL;                                      /* the few shares that are neither 0 nor 1, in full: (unit, share) */
+    size_t npd = 0;
     for (size_t i = 0; i < o->us->n; i++) {
         sh_unit u;
         sh_unit_get(o->m, o->us, i, &u);
+        fd[i] = -1;
         if (o->shard_n && id64(u.id) % o->shard_n != o->shard_i) continue;
         double f = unit_done(r, &u) ? 1 : 0;
         if (f < 1) { sh_u128 at = unit_at(r, &u); if (at > 0 && u.ncand > 0) { f = (double)at / (double)u.ncand; if (f > 1) f = 1; } }
         else st->units_done++;
+        fd[i] = f >= 1 ? 1.0f : f > 0 ? 0.5f : 0.0f;
+        if (f > 0 && f < 1) { pd = sh_xrealloc(pd, (npd + 1) * 2 * sizeof *pd); pd[2 * npd] = (double)i; pd[2 * npd + 1] = f; npd++; }
         st->units++; st->prob += u.prob; st->secs += u.secs; st->prob_done += f * u.prob; st->secs_done += f * u.secs;
         st->seeds += u.valid; st->seeds_done += f * u.valid;
         st->rule_prob[u.rule] += u.prob; st->rule_done[u.rule] += f * u.prob;
@@ -1323,23 +1361,24 @@ bool sh_run_status(const sh_run_opts *o, sh_status *st)
     /* the search goes on in the order of the plan: when will what is done, plus what comes next, be half and 95% of it? */
     double cov = st->prob_done, work = 0;
     bool h = cov >= 0.5 * st->prob, n = cov >= 0.95 * st->prob;
+    size_t q = 0;
     for (size_t i = 0; i < o->us->n && !(h && n); i++) {
-        sh_unit u;
-        sh_unit_get(o->m, o->us, i, &u);
-        if (o->shard_n && id64(u.id) % o->shard_n != o->shard_i) continue;
-        double f = unit_done(r, &u) ? 1 : 0;
-        if (f < 1) { sh_u128 at = unit_at(r, &u); if (at > 0 && u.ncand > 0) { f = (double)at / (double)u.ncand; if (f > 1) f = 1; } }
-        cov += (1 - f) * u.prob; work += (1 - f) * u.secs;
+        if (fd[i] < 0) continue;
+        double f = fd[i];
+        if (f > 0 && f < 1) { while (q < npd && pd[2 * q] < (double)i) q++; f = pd[2 * q + 1]; }
+        const double up = o->us->u[i].prob, usecs = o->us->u[i].secs;     /* what sh_unit_get hands out: the plan's own figures */
+        cov += (1 - f) * up; work += (1 - f) * usecs;
         if (!h && cov >= 0.5 * st->prob) { st->left50 = work; h = true; }
         if (!n && cov >= 0.95 * st->prob) { st->left95 = work; n = true; }
     }
+    free(fd); free(pd);
     free(r->done); free(r->at); free(r);
     return true;
 }
 
 bool sh_journal_merge(const char *out, const char *const *in, int nin, size_t *done, size_t *partial)
 {
-    run *r = calloc(1, sizeof *r);
+    run *r = sh_xcalloc(1, sizeof *r);
     sh_run_opts quiet = { .quiet = true };
     r->o = &quiet;
     uint8_t (*ids)[16] = NULL;                              /* the full ids of the finished units, in the order they are met */
@@ -1352,11 +1391,14 @@ bool sh_journal_merge(const char *out, const char *const *in, int nin, size_t *d
             char hex[40];
             uint8_t id[16];
             size_t l = strlen(line);
-            if (!l || line[l - 1] != '\n' || line[0] != 'D' || sscanf(line + 1, " %32s", hex) != 1 || strlen(hex) != 32) continue;
-            for (int i = 0; i < 16; i++) { unsigned v = 0; sscanf(hex + 2 * i, "%2x", &v); id[i] = (uint8_t)v; }
+            if (!l || line[l - 1] != '\n' || line[0] != 'D') continue;
+            if (!journal_id_fast(line, id)) {
+                if (sscanf(line + 1, " %32s", hex) != 1 || strlen(hex) != 32) continue;
+                for (int i = 0; i < 16; i++) { unsigned v = 0; sscanf(hex + 2 * i, "%2x", &v); id[i] = (uint8_t)v; }
+            }
             if (done_has(r, id64(id))) continue;
             done_add(r, id64(id));
-            if (nids == cap) ids = realloc(ids, (cap = cap ? 2 * cap : 4096) * sizeof *ids);
+            if (nids == cap) ids = sh_xrealloc(ids, (cap = cap ? 2 * cap : 4096) * sizeof *ids);
             memcpy(ids[nids++], id, 16);
         }
         fclose(f);

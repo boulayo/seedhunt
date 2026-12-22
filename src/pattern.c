@@ -29,7 +29,6 @@ void entropy_phrase(const uint8_t *ent, int nbytes, sh_phrase *p)
 
 static bool sq_holds(const sh_pattern *pt, const sh_phrase *p);
 static bool ly_holds(const sh_pattern *pt, const sh_phrase *p);
-void comb_unrank(int n, int k, sh_u128 rank, int *idx);
 
 /* is the phrase one of the pattern's?  Generators are not looked into: they cannot be run backwards. */
 bool pattern_holds(const sh_pattern *pt, const sh_phrase *p)
@@ -98,7 +97,7 @@ static bool parse_pattern_file(parser *p, sh_rule *r, sh_pattern *pt)
         lineno++;
         while (l && (line[l - 1] == '\n' || line[l - 1] == '\r' || line[l - 1] == ' ' || line[l - 1] == '\t')) line[--l] = 0;
         if (!l || line[0] == '#') continue;
-        if (n == cap) buf = realloc(buf, (cap = cap ? 2 * cap : 1024) * item);
+        if (n == cap) buf = sh_xrealloc(buf, (cap = cap ? 2 * cap : 1024) * item);
         if (pt->entropy) {
             uint8_t *e = buf + n * item;
             ok = l == (size_t)nb * 2 && strspn(line, "0123456789abcdefABCDEF") == l;
@@ -129,6 +128,7 @@ static bool parse_pattern_file(parser *p, sh_rule *r, sh_pattern *pt)
  * With no rule every choice of N places is a candidate: C(n, N).  A rule keeps some of them:
  *   step B      the i-th word lies in the i-th run of B words, the runs starting anywhere ("every digit read increases by ten")
  *   gap G       two words that follow each other in the phrase are at most G words apart in the text
+ *   span W      all the words of the phrase lie within W words of the text that follow each other (a note, a page)
  *   digits D    the places, written one after the other, make D digits, and are read back by taking each time the fewest
  *               digits that give a number above the one before (the two phone numbers of 12 digits: D = 24)
  *   sentences K one word from a sentence, the next from one of the K + 1 sentences after it
@@ -156,6 +156,7 @@ static int sq_trans(const sh_pattern *pt, int k, int j, int s, int j2)
     int p = pt->sq_pos[j], p2 = pt->sq_pos[j2];
     switch (pt->sq_rule) {
     case SH_SQ_GAP:  return p2 - p <= pt->sq_par ? 0 : -2;
+    case SH_SQ_SPAN: { int d = s + p2 - p; return d < pt->sq_par ? d : -2; }   /* the state: how far from the first word */
     case SH_SQ_SENT: { int d = pt->sq_sen[j2] - pt->sq_sen[j]; return d < 1 ? -1 : d <= pt->sq_par + 1 ? 0 : -2; }
     case SH_SQ_STEP: {                                      /* q = place - B * (number of the word): all the q within B - 1 of each other */
         int B = pt->sq_par, a = s / B, b = s % B;           /* a: q above the lowest so far; b: the highest so far above q */
@@ -183,7 +184,7 @@ static inline bool sq_final(const sh_pattern *pt, int s) { return pt->sq_rule ==
 static uint64_t sq_build(sh_pattern *pt, int N)
 {
     int n = pt->nseq, S = pt->sq_nst;
-    pt->sq_cnt = calloc((size_t)N * (size_t)n * (size_t)S, sizeof *pt->sq_cnt);
+    pt->sq_cnt = sh_xcalloc((size_t)N * (size_t)n * (size_t)S, sizeof *pt->sq_cnt);
     for (int j = 0; j < n; j++) for (int s = 0; s < S; s++) SQ_AT(pt, N - 1, j, s) = sq_final(pt, s);
     for (int k = N - 2; k >= 0; k--)
         for (int j = 0; j < n; j++)
@@ -247,7 +248,7 @@ static bool sq_holds(const sh_pattern *pt, const sh_phrase *p)
 {
     if (pt->sq_any) return sqa_holds(pt, p);
     int n = pt->nseq, S = pt->sq_nst;
-    uint8_t *cur = calloc((size_t)n * (size_t)S, 1), *nxt = calloc((size_t)n * (size_t)S, 1);
+    uint8_t *cur = sh_xcalloc((size_t)n * (size_t)S, 1), *nxt = sh_xcalloc((size_t)n * (size_t)S, 1);
     bool ok = false;
     for (int j = 0; j < n; j++) {
         if (pt->lw[j] != p->w[0]) continue;
@@ -290,6 +291,7 @@ static int sq_trans2(const sh_pattern *pt, int k, int kp, int j, int s, int j2)
     int p = pt->sq_pos[j], p2 = pt->sq_pos[j2], d = k - kp;
     switch (pt->sq_rule) {
     case SH_SQ_GAP:  return p2 - p <= d * pt->sq_par ? 0 : -2;
+    case SH_SQ_SPAN: { int q = s + p2 - p; return q < pt->sq_par ? q : -2; }
     case SH_SQ_SENT: { int ds = pt->sq_sen[j2] - pt->sq_sen[j]; return ds < d ? -1 : ds <= d * (pt->sq_par + 1) ? 0 : -2; }
     case SH_SQ_STEP: {
         int B = pt->sq_par, a = s / B, b = s % B;
@@ -309,7 +311,7 @@ static int sq_trans2(const sh_pattern *pt, int k, int kp, int j, int s, int j2)
 static uint64_t sqa_build(sh_pattern *pt, int N)
 {
     int n = pt->nseq, S = pt->sq_nst;
-    pt->sq_cnt = calloc((size_t)N * (size_t)n * (size_t)S * 2, sizeof *pt->sq_cnt);
+    pt->sq_cnt = sh_xcalloc((size_t)N * (size_t)n * (size_t)S * 2, sizeof *pt->sq_cnt);
     for (int k = N - 1; k >= 0; k--)
         for (int j = 0; j < n; j++)
             for (int s = 0; s < S; s++)
@@ -386,7 +388,7 @@ static bool sqa_holds(const sh_pattern *pt, const sh_phrase *p)
 {
     int n = pt->nseq, S = pt->sq_nst, N = p->n;
     size_t lay = (size_t)n * (size_t)S * 2;
-    uint8_t *R = calloc((size_t)N * lay, 1);
+    uint8_t *R = sh_xcalloc((size_t)N * lay, 1);
     bool ok = false;
 #define SQA_R(k, j, s, u) R[(size_t)(k) * lay + ((((size_t)(j) * (size_t)S) + (size_t)(s)) << 1) + (size_t)(u)]
     for (int k0 = 0; k0 < 2 && k0 < N; k0++)
@@ -421,7 +423,7 @@ static void sq_word(sq_text *t, int x)
     if (x < 0) return;
     if (t->n == t->cap) {
         t->cap = t->cap ? 2 * t->cap : 256;
-        t->w = realloc(t->w, (size_t)t->cap * sizeof *t->w); t->pos = realloc(t->pos, (size_t)t->cap * sizeof *t->pos); t->sen = realloc(t->sen, (size_t)t->cap * sizeof *t->sen);
+        t->w = sh_xrealloc(t->w, (size_t)t->cap * sizeof *t->w); t->pos = sh_xrealloc(t->pos, (size_t)t->cap * sizeof *t->pos); t->sen = sh_xrealloc(t->sen, (size_t)t->cap * sizeof *t->sen);
     }
     t->w[t->n] = (uint16_t)x; t->pos[t->n] = t->place; t->sen[t->n] = t->sentence; t->n++;
 }
@@ -473,7 +475,7 @@ static bool sq_piece(sq_text *t, const char *tok, bool strict)
 
 static bool parse_subsequence(parser *p, sh_rule *r, sh_pattern *pt)
 {
-    static const char *usage = "usage: subsequence <weight> [backwards] [any 1] [step B | gap G | digits D | sentences K | with K of <places>] [from P] \"file\" | <the text>";
+    static const char *usage = "usage: subsequence <weight> [backwards] [any 1] [step B | gap G | span W | digits D | sentences K | with K of <places>] [from P] \"file\" | <the text>";
     int N = r->words, i = 2, from = 1, nkey = 0, keycap = 0, *key = NULL;
     bool back = false;
     sq_text t;
@@ -482,21 +484,21 @@ static bool parse_subsequence(parser *p, sh_rule *r, sh_pattern *pt)
     if (p->ntok < 3 || !number(p, p->tok[1], &pt->w)) return fail(p, "%s", usage);
     for (; i < p->ntok && !p->quoted[i]; i++) {             /* the rule, before the text */
         const char *o = p->tok[i];
-        int rule = !strcmp(o, "step") ? SH_SQ_STEP : !strcmp(o, "gap") ? SH_SQ_GAP : !strcmp(o, "digits") ? SH_SQ_DIGITS : !strcmp(o, "sentences") ? SH_SQ_SENT : !strcmp(o, "with") ? SH_SQ_WITH : 0;
+        int rule = !strcmp(o, "step") ? SH_SQ_STEP : !strcmp(o, "gap") ? SH_SQ_GAP : !strcmp(o, "span") ? SH_SQ_SPAN : !strcmp(o, "digits") ? SH_SQ_DIGITS : !strcmp(o, "sentences") ? SH_SQ_SENT : !strcmp(o, "with") ? SH_SQ_WITH : 0;
         bool isfrom = !strcmp(o, "from"), isany = !strcmp(o, "any");
         if (!strcmp(o, "backwards")) { back = true; continue; }   /* the text read from its last word to its first */
         if (!rule && !isfrom && !isany) break;
         char *e = NULL;
         long v = i + 1 < p->ntok && !p->quoted[i + 1] ? strtol(p->tok[i + 1], &e, 10) : -1;
-        if (v < 0 || !e || e == p->tok[i + 1] || *e) break;   /* not a number: `step`, `gap`, `with`, `from` as words of the text */
+        if (v < 0 || !e || e == p->tok[i + 1] || *e) break;   /* not a number: `step`, `gap`, `span`, `with`, `from` as words of the text */
         i++;
         if (isfrom) { if (v < 1 || v > 100000000) { free(key); return fail(p, "subsequence: from 1 on"); } from = (int)v; continue; }
         if (isany) { if (v != 1) { free(key); return fail(p, "subsequence: any 1 (one free word; more would be 2048 times as many again)"); } pt->sq_any = 1; continue; }
-        if (pt->sq_rule) { free(key); return fail(p, "subsequence: one rule at a time (step, gap, digits, sentences, with)"); }
+        if (pt->sq_rule) { free(key); return fail(p, "subsequence: one rule at a time (step, gap, span, digits, sentences, with)"); }
         pt->sq_rule = (uint8_t)rule; pt->sq_par = (int)v;
-        if ((rule == SH_SQ_STEP && (v < 2 || v > 32)) || (rule == SH_SQ_GAP && (v < 1 || v > 1000000)) || (rule == SH_SQ_DIGITS && (v < N || v > 9 * N)) || (rule == SH_SQ_SENT && v > 1000) || (rule == SH_SQ_WITH && (v < 1 || v > N))) {
+        if ((rule == SH_SQ_STEP && (v < 2 || v > 32)) || (rule == SH_SQ_GAP && (v < 1 || v > 1000000)) || (rule == SH_SQ_SPAN && (v < N || v > 100000)) || (rule == SH_SQ_DIGITS && (v < N || v > 9 * N)) || (rule == SH_SQ_SENT && v > 1000) || (rule == SH_SQ_WITH && (v < 1 || v > N))) {
             free(key);
-            return fail(p, "subsequence: %s %ld is out of range (step 2-32; gap 1-1000000; digits from one a word to nine a word; with 1 to the words of the phrase)", o, v);
+            return fail(p, "subsequence: %s %ld is out of range (step 2-32; gap 1-1000000; span from the words of the phrase to 100000; digits from one a word to nine a word; with 1 to the words of the phrase)", o, v);
         }
         snprintf(what, sizeof what, "%s %ld ", o, v);
         if (rule == SH_SQ_WITH) {                           /* with K of p p p ... */
@@ -572,13 +574,13 @@ static bool parse_subsequence(parser *p, sh_rule *r, sh_pattern *pt)
         return true;
     }
     pt->sq_pos = t.pos; pt->sq_sen = t.sen;
-    pt->sq_nst = pt->sq_rule == SH_SQ_STEP ? pt->sq_par * pt->sq_par : pt->sq_rule == SH_SQ_DIGITS || pt->sq_rule == SH_SQ_WITH ? pt->sq_par + 1 : 1;
+    pt->sq_nst = pt->sq_rule == SH_SQ_STEP ? pt->sq_par * pt->sq_par : pt->sq_rule == SH_SQ_DIGITS || pt->sq_rule == SH_SQ_WITH ? pt->sq_par + 1 : pt->sq_rule == SH_SQ_SPAN ? pt->sq_par : 1;
     if (pt->sq_rule == SH_SQ_WITH) {
         pt->sq_key = calloc((size_t)n, 1);
         for (int j = 0; j < n; j++) for (int q = 0; q < nkey; q++) if (key[q] == t.pos[j]) pt->sq_key[j] = 1;
     }
     free(key);
-    bool window = pt->sq_rule == SH_SQ_STEP || pt->sq_rule == SH_SQ_GAP;
+    bool window = pt->sq_rule == SH_SQ_STEP || pt->sq_rule == SH_SQ_GAP || pt->sq_rule == SH_SQ_SPAN;
     if ((double)N * n * pt->sq_nst * (pt->sq_any ? 2 : 1) > 8e6 || (!window && (double)N * n * n * pt->sq_nst > 4e9))
         return fail(p, "subsequence: the text is too long for this rule (%d words of the list)", n);
     uint64_t total = pt->sq_any ? sqa_build(pt, N) : sq_build(pt, N);
@@ -617,7 +619,7 @@ static bool ly_build(sh_pattern *pt, int N)
 {
     int m = pt->ly_n;
     long double est = 1;
-    pt->ly_T = calloc((size_t)(m + 1) * (size_t)(N + 1), sizeof *pt->ly_T);
+    pt->ly_T = sh_xcalloc((size_t)(m + 1) * (size_t)(N + 1), sizeof *pt->ly_T);
     pt->ly_T[(size_t)m * (size_t)(N + 1)] = 1;
     for (int i = m - 1; i >= 0; i--)
         for (int r = 0; r <= N; r++) {
@@ -696,11 +698,11 @@ static bool parse_layers(parser *p, sh_rule *r, sh_pattern *pt)
         p->m->list[must].used = true;
         i += 2;
     }
-    uint16_t *w = malloc((size_t)cap * sizeof *w);
-    int *off = calloc((size_t)p->ntok + 2, sizeof *off), *nm = calloc((size_t)p->ntok + 2, sizeof *nm);
+    uint16_t *w = sh_xmalloc((size_t)cap * sizeof *w);
+    int *off = sh_xcalloc((size_t)p->ntok + 2, sizeof *off), *nm = sh_xcalloc((size_t)p->ntok + 2, sizeof *nm);
     bool open = false;                                      /* the current layer holds words: a `/` closes it */
 #define LY_FAIL(...) do { free(w); free(off); free(nm); return fail(p, __VA_ARGS__); } while (0)
-#define LY_ADD(x) do { if (n == cap) w = realloc(w, (size_t)(cap *= 2) * sizeof *w); w[n++] = (uint16_t)(x); } while (0)
+#define LY_ADD(x) do { if (n == cap) w = sh_xrealloc(w, (size_t)(cap *= 2) * sizeof *w); w[n++] = (uint16_t)(x); } while (0)
     for (; i < p->ntok; i++) {
         const char *t = p->tok[i];
         if (!strcmp(t, "/")) { if (open) { off[++nl] = n; open = false; } continue; }
@@ -784,7 +786,7 @@ bool parse_pattern(parser *p, sh_rule *r)
 {
     bool ent = !strcmp(p->tok[0], "entropy");
     if (r->nclass) return fail(p, "a rule has either pick lines or phrase / entropy lines, not both");
-    if ((r->npat & (r->npat - 1)) == 0) r->pat = realloc(r->pat, (size_t)(r->npat ? 2 * r->npat : 1) * sizeof *r->pat);
+    if ((r->npat & (r->npat - 1)) == 0) r->pat = sh_xrealloc(r->pat, (size_t)(r->npat ? 2 * r->npat : 1) * sizeof *r->pat);
     if (r->npat >= 1 << 24) return fail(p, "too many patterns in a rule");
     sh_pattern *pt = &r->pat[r->npat];
     memset(pt, 0, sizeof *pt);
@@ -848,17 +850,17 @@ bool parse_pattern(parser *p, sh_rule *r)
                 p->m->list[l].used = true;
                 sl->kind = SH_SLOT_SET; sl->n = p->m->list[l].n; sl->w = p->m->list[l].w;
             } else if (is_selector(t)) {                    /* b*  ?????  ~word: the words of that form */
-                uint8_t *hit = malloc((size_t)sh_nwords());
+                uint8_t *hit = sh_xmalloc((size_t)sh_nwords());
                 int cnt = selector_words(t, hit), k = 0;
                 if (!cnt) { free(hit); return fail(p, "phrase: no word of the list fits %s (slot %d)", t, q + 1); }
-                uint16_t *many = malloc((size_t)cnt * sizeof *many);
+                uint16_t *many = sh_xmalloc((size_t)cnt * sizeof *many);
                 for (int x = 0; x < sh_nwords(); x++) if (hit[x]) many[k++] = (uint16_t)x;
                 free(hit);
                 sl->kind = SH_SLOT_SET; sl->n = cnt; sl->w = many;
             } else {
                 int x = sh_word_index(t);
                 if (x < 0) return fail(p, "\"%s\" is not a BIP39 word, a list, a form (s*, ?????, ~word), *, =N or a step", t);
-                uint16_t *one = malloc(sizeof *one);
+                uint16_t *one = sh_xmalloc(sizeof *one);
                 *one = (uint16_t)x;
                 sl->kind = SH_SLOT_SET; sl->n = 1; sl->w = one;
             }
@@ -876,7 +878,7 @@ typedef struct { const char *s; int pos; sh_rqop *op; int n, cap; bool set; int 
 
 static void rq_emit(rqc *c, uint8_t op, int64_t v)
 {
-    if (c->n == c->cap) c->op = realloc(c->op, (size_t)(c->cap = c->cap ? 2 * c->cap : 32) * sizeof *c->op);
+    if (c->n == c->cap) c->op = sh_xrealloc(c->op, (size_t)(c->cap = c->cap ? 2 * c->cap : 32) * sizeof *c->op);
     c->op[c->n].op = op; c->op[c->n].v = v; c->n++;
 }
 static void rq_space(rqc *c) { while (c->s[c->pos] == ' ' || c->s[c->pos] == '\t') c->pos++; }
@@ -1037,7 +1039,7 @@ bool parse_require(parser *p, sh_rule *r)
         if (depth > maxd) maxd = depth;
     }
     if (maxd > 60) { free(c.op); return fail(p, "require: the expression is nested too deeply"); }
-    r->req = realloc(r->req, (size_t)(r->nreq + 1) * sizeof *r->req);
+    r->req = sh_xrealloc(r->req, (size_t)(r->nreq + 1) * sizeof *r->req);
     sh_require *q = &r->req[r->nreq++];
     q->n = c.n; q->op = c.op; q->set = c.set; q->maxpos = c.maxpos;
     snprintf(q->text, sizeof q->text, "%s", text);
@@ -1086,13 +1088,15 @@ bool parse_table(parser *p, sh_rule *r)
     static tb_tier tier[SH_MAXW][TB_MAXTIER];
     bool rest_at[SH_MAXW] = {0};
     if (r->npat || r->nclass) return fail(p, "table: a rule is a table alone (no pick lines, no other patterns)");
-    if (p->ntok == 3 && !strcmp(p->tok[1], "top")) { K = atoi(p->tok[2]); if (K < 1 || K > 1000000) return fail(p, "table: top 1..1000000"); }
+    if (p->ntok == 3 && !strcmp(p->tok[1], "top")) { K = whole_number(p->tok[2]); if (K < 1 || K > 1000000) return fail(p, "table: top 1..1000000"); }
     else if (p->ntok != 1) return fail(p, "usage: table [top K], then lines `place N words belief / words belief / rest [belief]`, then end");
     memset(tier, 0, sizeof tier);
-    uint8_t *named = malloc((size_t)nw);
+    uint8_t *named = sh_xmalloc((size_t)nw);
+    const int opened = p->line;
     while (next_line(p)) {
         if (!strcmp(p->tok[0], "end")) break;
-        int q = p->ntok >= 3 && !strcmp(p->tok[0], "place") ? atoi(p->tok[1]) - 1 : -1;
+        if (stray_opener(p, "table of the rule", r->name, opened, false)) { free(named); return false; }
+        int q = p->ntok >= 3 && !strcmp(p->tok[0], "place") ? whole_number(p->tok[1]) - 1 : -1;
         if (q < 0 || q >= N || nt[q]) { free(named); return fail(p, "table: `place N ...` with N from 1 to %d, each place once", N); }
         int a = 2, total = p->ntok;
         while (a < total) {
@@ -1136,7 +1140,7 @@ bool parse_table(parser *p, sh_rule *r)
         if (ri >= 0) {
             tb_tier *t = &tier[q][ri];
             if (t->wt < 0 || t->n == 0) t->wt = 1 - sum;
-            t->w = malloc((size_t)nw * sizeof *t->w); t->n = 0;
+            t->w = sh_xmalloc((size_t)nw * sizeof *t->w); t->n = 0;
             for (int x = 0; x < nw; x++) if (!named[x]) t->w[t->n++] = (uint16_t)x;
             if (t->wt <= 1e-12 || !t->n) { free(t->w); tier[q][ri] = tier[q][nt[q] - 1]; nt[q]--; }
             else sum += t->wt;
@@ -1147,14 +1151,14 @@ bool parse_table(parser *p, sh_rule *r)
             for (int j = i; j > 0 && tier[q][j].wt / tier[q][j].n > tier[q][j - 1].wt / tier[q][j - 1].n; j--) { tb_tier t = tier[q][j]; tier[q][j] = tier[q][j - 1]; tier[q][j - 1] = t; }
     }
     free(named);
-    tb_node *heap = malloc(((size_t)K * (size_t)N + 2) * sizeof *heap), cur;
+    tb_node *heap = sh_xmalloc(((size_t)K * (size_t)N + 2) * sizeof *heap), cur;
     int hn = 0;
     memset(&cur, 0, sizeof cur);
     for (int q = 0; q < N; q++) cur.key += log(tier[q][0].wt / tier[q][0].n);
     tb_push(heap, &hn, &cur);
     for (int made = 0; made < K && hn > 0; made++) {
         tb_pop(heap, &hn, &cur);
-        if ((r->npat & (r->npat - 1)) == 0) r->pat = realloc(r->pat, (size_t)(r->npat ? 2 * r->npat : 1) * sizeof *r->pat);
+        if ((r->npat & (r->npat - 1)) == 0) r->pat = sh_xrealloc(r->pat, (size_t)(r->npat ? 2 * r->npat : 1) * sizeof *r->pat);
         sh_pattern *pt = &r->pat[r->npat++];
         memset(pt, 0, sizeof *pt);
         sh_u128 nc = 1;
