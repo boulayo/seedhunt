@@ -6,6 +6,8 @@ journal keeps, says so here.
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-23
+
 - A machine is measured once: the tuning serves every model and every version of the program on the same machine.
   A plan that derives another number of keys a seed uses the nearest measurement and says so; `seedhunt tune MODEL`
   measures again by hand. Tunings saved by 1.0.0 are kept.

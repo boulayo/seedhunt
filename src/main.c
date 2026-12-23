@@ -25,7 +25,7 @@
 #endif
 #include <cpuid.h>
 
-#define VERSION "1.0.0"
+#define VERSION "1.1.0"
 
 static const char USAGE[] =
     "seedhunt " VERSION " - weighted search of a seed phrase behind known addresses\n"
